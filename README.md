@@ -3,7 +3,7 @@
 Browser-App (HTML5, installierbar aufs Handy) für die An- und Abmeldung zu den Fasnet-Terminen.
 
 ## Stand
-- `prototyp.html`: klickbarer Prototyp mit Beispieldaten (speichert nur im eigenen Browser)
+- `index.html`: klickbarer Prototyp mit Beispieldaten (speichert nur im eigenen Browser)
 - `logo.png`: Vereinslogo
 
 ## Geplante Technik
@@ -15,3 +15,4 @@ Browser-App (HTML5, installierbar aufs Handy) für die An- und Abmeldung zu den 
 - Anzahl Kinder bei Terminen, an denen Kinder mitkommen können
 - Übersicht für Verantwortliche (Zusagen, Kinder, offene Antworten, Liste kopieren)
 - Termine anlegen, bearbeiten, löschen
+- `anforderungen.md`: festgelegte Anforderungen und offene Fragen
