@@ -113,7 +113,7 @@ input,select,textarea{width:100%;font-size:16px;padding:10px 12px;border:1px sol
 .btn.waitbtn{background:#cdd600;color:#14231a}
 .actwrap .btn.sec{margin-top:0}
 .link{background:none;border:0;color:var(--mute);text-decoration:underline;min-height:44px;padding:0 6px;font-size:14px}
-.link:empty{display:none}
+.link:empty{display:none}.link:disabled{visibility:hidden}
 .okbox{background:var(--okbg);border-left:5px solid var(--ok);border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:8px}
 .okbox b{display:block;color:var(--ok);font-size:16px;margin-bottom:2px}
 .okbox.wait{background:#f4f1b0;border-color:#9a9500;color:#14231a}.okbox.wait b{color:#14231a}
@@ -132,6 +132,12 @@ input,select,textarea{width:100%;font-size:16px;padding:10px 12px;border:1px sol
 .banner{display:block;width:100%;text-align:left;background:#cdd600;color:#14231a;border:0;border-radius:14px;padding:14px 16px;margin:0 0 16px;font-size:14px}
 .banner b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:21px}
 .who{margin-left:0!important}.top .row>div{flex:1}
+.mlist{margin-top:12px}
+.mrow{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.mrow small{color:var(--mute);overflow-wrap:anywhere}
+.mrow select{min-height:40px;padding:6px 8px;font-size:14px}
+@media(max-width:560px){.mrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.mrow>div{grid-column:1/-1}}
+.nav button{font-size:12px}
 </style>
 </head>
 <body>
@@ -151,7 +157,7 @@ const DAYS=['So','Mo','Di','Mi','Do','Fr','Sa'],DAYL=['Sonntag','Montag','Dienst
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pd=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-const KEY='vereinsapp-demo-v5';
+const KEY='vereinsapp-demo-v6';
 const HIN=['Grundschule, Oberried','Weilersbacher Weg, Oberried','Sonne, Kirchzarten'];
 const RUECK=['Kreisverkehr, Zarten','Grundschule, Kirchzarten','Weilersbacher Weg, Oberried','Grundschule, Oberried'];
 const GROUPS={haes:'Hästräger',guggi:'Guggi',beides:'Häs + Guggi',passiv:'Passiv'};
@@ -189,7 +195,7 @@ const CAL=[
 function seed(){
   const names='Anna Bauer,Ben Keller,Clara Wolf,David Huber,Eva Schmid,Felix Wagner,Greta Roth,Hannes Brandt,Ida Lang,Jonas Vogel,Katrin Maier,Lukas Frey,Mia Berger,Noah Winter,Paula Graf,Robert Sommer'.split(',');
   const gs=['haes','guggi','beides','haes','haes','guggi','haes','beides','haes','guggi','haes','haes','passiv','guggi','haes','haes'];
-  const members=names.map((n,i)=>({id:'m'+i,name:n,role:i<3?'verantwortlich':'mitglied',group:gs[i]}));
+  const members=names.map((n,i)=>({id:'m'+i,name:n,email:n.toLowerCase().replace(' ','.')+'@example.org',role:i<3?'verantwortlich':'mitglied',group:gs[i],status:i===15?'eingeladen':'aktiv'}));
   const events=CAL.map(([date,time,title,place,haes,guggi,bus,hin,rueck,maske,u18,note],i)=>({id:'e'+i,date,time,title,place,haes:!!haes,guggi:!!guggi,bus:!!bus,hin,rueck,maske:!!maske,u18,pflicht:note==='Pflicht',note:note==='Pflicht'?'':note,kids:pd(date).getDay()===0||/Kinder|Narrensamen|Weihnacht/.test(title),seats:bus?(title==='Rosenmontagsumzug'?12:i===8?22:50):0}));
   const signups={};
   events.forEach((e,i)=>members.forEach((m,j)=>{if(m.id==='m0'||m.id==='m5')return;const r=(i*7+j*13)%10;
@@ -326,6 +332,21 @@ function renderNeu(ev){
   <button class="btn" type="submit">${ev?'Speichern':'Termin anlegen'}</button>${ev?` <button class="btn sec" type="button" data-del="${e.id}">Löschen</button>`:''}</form></div>
   <div class="panel"><h2>Demo zurücksetzen</h2><p class="demo">Stellt die Beispieldaten wieder her.</p><button class="btn sec" id="reset">Zurücksetzen</button></div>`;
 }
+let msearch='';
+function renderMitglieder(){
+  if(!isResp())return '<p class="empty">Nur für Verantwortliche.</p>';
+  const q=msearch.toLowerCase(),list=S.members.filter(m=>!q||m.name.toLowerCase().includes(q)||(m.email||'').toLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name));
+  const nR=S.members.filter(m=>m.role==='verantwortlich').length;
+  return `<div class="panel"><h2>Mitglieder einladen</h2><form id="mForm"><div class="grid2"><div><label for="mN">Name</label><input id="mN" required autocomplete="off"></div><div><label for="mE">E-Mail</label><input id="mE" type="email" required autocomplete="off"></div></div>
+  <div class="grid2"><div><label for="mG">Gruppe</label><select id="mG">${Object.entries(GROUPS).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></div><div><label for="mR">Rolle</label><select id="mR"><option value="mitglied">Mitglied</option><option value="verantwortlich">Verantwortlich</option></select></div></div>
+  <button class="btn" type="submit">Einladung per E-Mail senden</button></form><p class="demo" style="margin-top:10px">Das Mitglied bekommt eine E-Mail mit Anmelde-Link. Ein Passwort braucht es nicht.</p></div>
+  <div class="panel"><h2>${S.members.length} Mitglieder</h2><p class="demo">${nR} Verantwortliche · ${S.members.filter(m=>m.status==='eingeladen').length} Einladung offen</p>
+  <label for="mS">Suchen</label><input id="mS" value="${esc(msearch)}" placeholder="Name oder E-Mail">
+  <div class="mlist">${list.map(m=>`<div class="mrow"><div><b>${esc(m.name)}</b>${m.status==='eingeladen'?' <span class="tag">eingeladen</span>':''}<br><small>${esc(m.email||'')}</small></div>
+  <select data-mg="${m.id}" aria-label="Gruppe von ${esc(m.name)}">${Object.entries(GROUPS).map(([k,l])=>`<option value="${k}" ${m.group===k?'selected':''}>${l}</option>`).join('')}</select>
+  <select data-mr="${m.id}" aria-label="Rolle von ${esc(m.name)}"><option value="mitglied" ${m.role==='mitglied'?'selected':''}>Mitglied</option><option value="verantwortlich" ${m.role==='verantwortlich'?'selected':''}>Verantwortlich</option></select>
+  <button class="link" data-mdel="${m.id}" ${m.id===S.me?'disabled':''}>Entfernen</button></div>`).join('')||'<p class="empty">Niemand gefunden.</p>'}</div></div>`;
+}
 function render(){
   expire();
   const m=me();
@@ -333,10 +354,10 @@ function render(){
   const no=m?myOffers().length:0;$('bell').hidden=!m;$('bell').innerHTML=`<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/></svg>${no?`<i>${no}</i>`:''}`;$('bell').setAttribute('aria-label',no?no+' neue Benachrichtigung':'Benachrichtigungen');
   if(!m){$('app').innerHTML=`<div class="panel"><h2>Willkommen</h2><p>In der echten App meldest du dich einmal mit deiner E-Mail-Adresse an und bekommst einen Anmelde-Link. Hier im Prototyp wählst du einfach eine Person aus.</p><button class="btn" id="pick">Person auswählen</button><p class="demo" style="margin-top:14px">Die App speichert nur, was für die Busplanung nötig ist: Name, E-Mail und deine Anmeldungen. Keine Werbung, kein Tracking. Datenschutzerklärung und Impressum folgen in der echten App.</p></div>${QUESTIONS}`;$('nav').innerHTML='';return}
   const tabs=[['termine','Termine','M4 6h16v14H4zM4 10h16M8 3v4M16 3v4']];
-  if(isResp())tabs.push(['uebersicht','Übersicht','M5 19V9M12 19V5M19 19v-7'],['neu',editing?'Bearbeiten':'Neu','M12 5v14M5 12h14']);
+  if(isResp())tabs.push(['uebersicht','Übersicht','M5 19V9M12 19V5M19 19v-7'],['neu',editing?'Bearbeiten':'Neu','M12 5v14M5 12h14'],['mitglieder','Mitglieder','M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-4-5.6']);
   if(!tabs.some(x=>x[0]===view))view='termine';
   $('nav').innerHTML=tabs.map(([k,l,p])=>`<button data-v="${k}" ${view===k?'aria-current="page"':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="${p}"/></svg>${l}</button>`).join('');
-  $('app').innerHTML=view==='termine'?renderTermine():view==='uebersicht'?renderUebersicht():renderNeu(editing&&S.events.find(e=>e.id===editing));
+  $('app').innerHTML=view==='termine'?renderTermine():view==='uebersicht'?renderUebersicht():view==='mitglieder'?renderMitglieder():renderNeu(editing&&S.events.find(e=>e.id===editing));
 }
 function openSheet(h){$('sheetBody').innerHTML=h;$('sheet').classList.add('on')}
 function closeSheet(){$('sheet').classList.remove('on')}
@@ -373,6 +394,8 @@ document.addEventListener('click',ev=>{
   if(ds.book)return bookSheet(ds.book);
   if(ds.cancel){const e=S.events.find(x=>x.id===ds.cancel),x=sg(e.id,S.me);return openSheet(`<h2 style="font-size:26px">${x?.s==='warte'?'Von der Warteliste nehmen?':'Vom Bus abmelden?'}</h2><p>${esc(e.title)}. Dein Platz wird für andere frei.</p><button class="btn" data-really="${e.id}">Ja, abmelden</button> <button class="btn sec" data-close>Nein, doch nicht</button>`)}
   if(ds.bell)return offerSheet();
+  if(ds.mdel){const m=S.members.find(x=>x.id===ds.mdel);return openSheet(`<h2 style="font-size:26px">${esc(m.name)} entfernen?</h2><p>Das Konto und alle Anmeldungen dieses Mitglieds werden gelöscht. Freie Busplätze gehen an die Warteliste.</p><button class="btn" data-mdelok="${m.id}">Ja, entfernen</button> <button class="btn sec" data-close>Abbrechen</button>`)}
+  if(ds.mdelok){const id=ds.mdelok,n=S.members.find(x=>x.id===id).name;S.members=S.members.filter(x=>x.id!==id);Object.keys(S.signups).forEach(k=>{if(k.endsWith('|'+id))delete S.signups[k]});S.events.forEach(promote);save();render();return doneSheet(false,'Mitglied entfernt',[esc(n)+' und alle zugehörigen Daten wurden gelöscht.'])}
   if(ds.accept){const e=S.events.find(x=>x.id===ds.accept),x=sg(e.id,S.me);x.s='an';save();render();const h=times(e.hin);return doneSheet(true,'Platz angenommen',['<b>'+esc(e.title)+'</b>','Abfahrt '+(h[x.fahrt||0]||'offen')+' Uhr ab Haltestelle '+(Number(x.hin)+1)+' · '+esc(HIN[x.hin]),'Du bist jetzt fest für den Bus angemeldet.'])}
   if(ds.decline){const e=S.events.find(x=>x.id===ds.decline);delete S.signups[e.id+'|'+S.me];promote(e);save();render();return doneSheet(false,'Platz freigegeben',['Der Platz für „'+esc(e.title)+'“ geht an die nächste Person auf der Warteliste.'])}
   if(ds.really){const e=S.events.find(x=>x.id===ds.really);delete S.signups[e.id+'|'+S.me];promote(e);save();render();return doneSheet(false,'Abmeldung erfolgreich',['Du bist für „'+esc(e.title)+'“ nicht mehr im Bus angemeldet.','Dein Platz ist wieder frei.'])}
@@ -382,13 +405,20 @@ document.addEventListener('click',ev=>{
 });
 document.addEventListener('change',ev=>{
   const el=ev.target;
+  if(el.dataset.mg){S.members.find(m=>m.id===el.dataset.mg).group=el.value;save();toast('Gruppe gespeichert')}
+  if(el.dataset.mr){S.members.find(m=>m.id===el.dataset.mr).role=el.value;save();toast('Rolle gespeichert');if(el.dataset.mr===S.me)render()}
   if(el.dataset.bus){const x=S.signups[el.dataset.e+'|'+S.me];if(x){x[el.dataset.bus]=el.value;save();toast('Busangabe gespeichert')}}
   if(el.dataset.why){const x=S.signups[el.dataset.why+'|'+S.me];if(x){x.why=el.value.trim();save();toast('Grund gespeichert')}}
   if(el.id==='fD'&&el.value&&pd(el.value).getDay()===0)$('fK').checked=true;
 });
 $('sheet').addEventListener('click',ev=>{if(ev.target.id==='sheet')closeSheet()});
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape')closeSheet()});
+document.addEventListener('input',ev=>{if(ev.target.id==='mS'){msearch=ev.target.value;const pos=ev.target.selectionStart;render();const i=$('mS');i.focus();i.setSelectionRange(pos,pos)}});
 document.addEventListener('submit',ev=>{
+  if(ev.target.id==='mForm'){ev.preventDefault();const name=$('mN').value.trim(),email=$('mE').value.trim().toLowerCase();
+    if(S.members.some(m=>m.email===email))return toast('Diese E-Mail ist schon eingetragen');
+    S.members.push({id:'m'+Date.now(),name,email,group:$('mG').value,role:$('mR').value,status:'eingeladen'});save();render();
+    return doneSheet(true,'Einladung gesendet',[esc(name)+' bekommt eine E-Mail an '+esc(email)+' mit dem Anmelde-Link.','(Im Prototyp wird keine echte E-Mail verschickt.)'])}
   if(ev.target.id==='bookForm'){ev.preventDefault();const id=ev.target.dataset.e,e=S.events.find(x=>x.id===id),k=id+'|'+S.me,old=S.signups[k];
     const kids=$('bK')?Number($('bK').value):0,need=1+kids,fr=free(e,S.me),hin=$('bH').value,rueck=$('bR').value,fahrt=$('bF')?Number($('bF').value):0;
     const wait=fr<1;
