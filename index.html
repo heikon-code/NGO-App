@@ -2,163 +2,240 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vereins-App Prototyp</title>
-<meta name="claude:search" content="Klickbarer Prototyp einer Vereins-App im Browser. Mitglieder melden sich mit einem Klick zu Wochenend-Veranstaltungen an oder ab, bei Sonntagsterminen mit Anzahl Kinder. Verantwortliche sehen Teilnehmerlisten und legen neue Termine an. Handy-taugliche App-Oberfläche in Grün und Gelbgrün mit Blätzle-Bordüre, ähnlich einer Event-Anmeldung.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d3f2a">
+<title>Narrengilde Oberried · Fasnacht 2027 (Prototyp)</title>
+<meta name="description" content="Klickbarer Prototyp der Vereins-App der Narrengilde Oberried: Termine, Busanmeldung mit Haltestellen und Kindern, Warteliste und Busplanung für Verantwortliche.">
+<link rel="icon" href="logo.png">
 <style>
-/* VOICE: freundlich, klar, wie eine fertige Vereins-App auf dem Handy
-   IDEA: der Fahrplan am Vereinsbrett, ein Wochenende pro Block, Termine mit großen Uhrzeiten
-   PICTURE: die Terminliste selbst, mit großem An/Ab-Schalter je Termin
-   COLOUR and TYPE: Häs-Grün #0b5e3d, Gelbgrün #cdd600, Mint und Creme wie die Vereinswebsite; Barlow Condensed + Inter
-   LAYOUT: eine Spalte bis 640px, Kopfband volle Breite, untere Navigation */
-:root{color-scheme:light dark;--bg:light-dark(#fdfae6,#0d1712);--card:light-dark(#fff,#15231b);--ink:light-dark(#14231a,#eef3e6);--mute:light-dark(#53625a,#a3b2a8);--line:light-dark(#dfe3cf,#2a3d31);--red:light-dark(#0b6b45,#2fa36b);--lime:#cdd600;--mint:light-dark(#b6dccb,#1d3a2c);--redd:light-dark(#a00c24,#e2354f);--ok:light-dark(#0f7a43,#3fc282);--okbg:light-dark(#e3f4ea,#163325);--nobg:light-dark(#f7e3e6,#3a1a20);--no:light-dark(#b3261e,#ef6b62)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* Schriften liegen bei der App selbst (kein Abruf bei Google). */
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:600;font-display:swap;src:url(fonts/barlow-condensed-600.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:700;font-display:swap;src:url(fonts/barlow-condensed-700.woff2) format("woff2")}
+@font-face{font-family:Inter;font-style:normal;font-weight:400 700;font-display:swap;src:url(fonts/inter-var.woff2) format("woff2")}
+/* Farben aus dem Vereinslogo (siehe Stilblatt im Design-Entwurf) */
+:root{color-scheme:light;
+  --tanne:#0d3f2a;--haes:#0f6b44;--blatt:#1f9a5c;--lime:#cdd600;--creme:#fbf9ef;--ink:#14231a;--mute:#56645b;
+  --line:#e3e2d3;--line2:#efeee2;--border:#d9d8c6;--border2:#c9c8b4;--soft:#f1f0e4;
+  --okbg:#e6f1ea;--okink:#0f5a3a;--waitbg:#fdf0c8;--waitink:#5c3d00;--nobg:#fdeaea;--no:#a3221b;
+  --shadow:0 1px 0 #e3e2d3,0 2px 10px rgba(13,63,42,.06)}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:"Barlow Condensed",Inter,sans-serif;margin:0;line-height:1.05;text-wrap:balance}
+html{background:#e9e8da}
+body{margin:0;color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:"Barlow Condensed",Inter,sans-serif;font-weight:700;margin:0;line-height:1.05;text-wrap:balance}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--lime);outline-offset:2px}
-.top{background:#0b5e3d;color:#fff;padding:18px max(4vw,16px) 20px;border-top:8px solid var(--lime)}
-.blatz{display:block;width:100%;height:26px;background:var(--mint)}
-.top .row{max-width:640px;margin:auto;display:flex;align-items:center;gap:12px}
-.crest{width:64px;height:64px;flex:none;object-fit:contain;background:#fdfae6;border-radius:50%;padding:4px;border:3px solid var(--lime)}
-.top h1{font-size:30px}
-.top small{display:block;opacity:.85;font-size:14px}
-.who{margin-left:auto;background:rgba(255,255,255,.14)!important;white-space:nowrap;flex:none;background:rgba(255,255,255,.16);border:0;border-radius:22px;padding:8px 14px;color:#fff;font-size:14px;min-height:44px}
-main{max-width:640px;margin:auto;padding:16px 16px 110px}
-.demo{font-size:13px;color:var(--mute);margin:0 0 14px}
-.tabs{display:flex;gap:8px;margin:0 0 16px;overflow-x:auto}
-.chip{flex:none;border:1px solid var(--line);background:var(--card);border-radius:22px;padding:8px 14px;min-height:40px;white-space:nowrap;font-size:14px}
-.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.wk{margin:22px 0 10px;display:flex;align-items:baseline;gap:10px}
-.wk h2{font-size:26px}.wk span{color:var(--mute);font-size:14px}
-.ev{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px;display:grid;grid-template-columns:62px minmax(0,1fr);gap:4px 14px}
-.when{grid-row:span 3;text-align:center;border-right:1px solid var(--line);padding-right:10px}
-.when b{display:block;font:700 30px/1 "Barlow Condensed",sans-serif}
-.when i{font-style:normal;font-size:13px;color:var(--mute)}
-.ev h3{font-size:22px}
-.meta{font-size:14px;color:var(--mute);white-space:normal}
-.meta span{white-space:nowrap;margin-right:12px}
-.acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
-.tog{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.tog button{border:0;background:transparent;padding:10px 16px;min-height:44px;font-weight:600}
-.tog .an[aria-pressed=true]{background:var(--ok);color:#fff}
-.tog .ab[aria-pressed=true]{background:var(--no);color:#fff}
-.kids{display:inline-flex;align-items:center;gap:6px;background:var(--okbg);border-radius:12px;padding:4px 8px;font-size:14px}
-.kids button{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-size:18px}
-.kids b{min-width:1.5em;text-align:center}
-.count{margin-left:auto;font-size:14px;color:var(--mute);background:none;border:0;text-decoration:underline;min-height:44px}
-.st{font-size:13px;font-weight:600;padding:2px 8px;border-radius:8px}
-.st.an{background:var(--okbg);color:var(--ok)}.st.ab{background:var(--nobg);color:var(--no)}
+.shell{max-width:520px;margin:0 auto;min-height:100vh;min-height:100dvh;background:var(--creme);position:relative;box-shadow:0 0 40px rgba(13,63,42,.08)}
+.pad{padding:0 16px 120px}
+.blatz{height:16px;background:radial-gradient(circle at 12px 0,#0d3f2a 11px,transparent 12px) 0 0/72px 16px repeat-x,radial-gradient(circle at 36px 0,#1f9a5c 11px,transparent 12px) 0 0/72px 16px repeat-x,radial-gradient(circle at 60px 0,#cdd600 11px,transparent 12px) 0 0/72px 16px repeat-x}
+.eyebrow{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--lime);font-weight:600}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
-.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
-.panel h2{font-size:26px;margin-bottom:10px}
-.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 14px}
-.nums div{background:var(--mint);border-radius:10px;padding:10px;text-align:center}
-.nums b{display:block;font:700 30px/1 "Barlow Condensed",sans-serif}
-.nums span{font-size:13px;color:var(--mute)}
-table{width:100%;border-collapse:collapse;font-size:15px}
-td,th{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
-th{font-size:13px;color:var(--mute);font-weight:500}
-td.n{text-align:right}
-label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
-input,select,textarea{width:100%;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);min-height:44px}
+/* Kopf */
+.top{background:var(--tanne);color:#fff;padding:18px 16px 14px;padding-top:max(18px,env(safe-area-inset-top));display:flex;align-items:center;gap:12px}
+.top.dark{background:var(--ink)}
+.crest{width:52px;height:52px;flex:none;border-radius:50%;background:var(--creme);padding:3px;object-fit:contain;border:2px solid var(--lime)}
+.top .tt{flex:1}
+.top h1{font-size:28px}
+.iconbtn{position:relative;width:44px;height:44px;flex:none;border-radius:50%;border:0;background:rgba(255,255,255,.12);color:#fff;display:grid;place-items:center}
+.iconbtn.sq{border-radius:12px;background:transparent;border:1px solid #3b4a41}
+.iconbtn i{position:absolute;top:-2px;right:-2px;background:var(--lime);color:var(--ink);font:700 12px/18px Inter,sans-serif;min-width:18px;height:18px;border-radius:9px;font-style:normal;text-align:center}
+.avatar{width:44px;height:44px;flex:none;border-radius:50%;border:0;background:var(--lime);color:var(--tanne);font-weight:700;font-size:15px}
+.back{display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;color:inherit;font-weight:600;font-size:14px;min-height:44px;padding:0 4px;margin-left:-4px}
+
+/* Filter-Chips und Segmente */
+.chips{display:flex;gap:8px;padding:14px 16px 0;overflow-x:auto;scrollbar-width:none;margin:0 -16px}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;height:36px;padding:0 14px;border-radius:18px;border:1px solid var(--border);background:#fff;color:var(--ink);font-weight:500;font-size:14px;white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:600}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;background:var(--soft);padding:4px;border-radius:12px}
+.seg button{height:44px;border:0;border-radius:9px;background:transparent;color:var(--ink);font-weight:500;font-size:14px;padding:0 6px}
+.seg button[aria-pressed=true]{background:var(--haes);color:#fff;font-weight:600}
+.seg.light{background:#ecebdc}
+.seg.light button{height:40px;color:#3b4a41}
+.seg.light button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+
+/* Wochen und Termin-Kästen */
+.wk{padding:20px 0 0;display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.wk h2{font-size:24px}
+.wk span{font-size:13px;color:var(--mute)}
+.ev{margin-top:10px;background:#fff;border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
+.ev .hd{display:flex;gap:14px;padding:14px 14px 12px}
+.date{width:52px;flex:none;align-self:flex-start;text-align:center;background:var(--tanne);color:#fff;border-radius:12px;padding:6px 0 8px}
+.date small{display:block;font-size:12px;font-weight:600;color:var(--lime)}
+.date b{display:block;font:700 28px/1 "Barlow Condensed",sans-serif}
+.date span{font-size:12px}
+.date.must{background:var(--lime);color:var(--ink)}.date.must small{color:var(--ink);font-weight:700}
+.ev .bd{flex:1}
+.ev h3{font-size:21px}
+.sub{font-size:13.5px;color:var(--mute)}
+.badges{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:5px}
+.badge{font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:6px;letter-spacing:.04em;background:var(--ink);color:var(--lime)}
+.badge.full{background:var(--nobg);color:var(--no)}
+.badge.home{background:var(--tanne);color:#fff;letter-spacing:0;font-weight:600}
+.tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.tag{font-size:12px;font-weight:600;padding:2px 8px;border-radius:6px;background:var(--okbg);color:var(--okink);white-space:nowrap}
+.tag.warn{background:var(--waitbg);color:var(--waitink)}
+.count{display:inline-block;margin-top:6px;border:0;background:none;padding:6px 0;min-height:32px;font-size:13px;color:var(--haes);text-decoration:underline;text-underline-offset:3px}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line2);font-size:12px;color:var(--mute)}
+.facts>div{padding:8px 14px}
+.facts>div+div{border-left:1px solid var(--line2)}
+.facts b{display:block;font:700 17px/1.2 "Barlow Condensed",sans-serif;color:var(--ink)}
+.facts .low b{color:#8a5a00}.facts .full b{color:var(--no)}
+.band{display:flex;align-items:center;gap:10px;padding:10px 14px;border-top:1px solid var(--line2)}
+.band .tx{flex:1;font-size:13.5px}
+.band.ok{background:var(--okbg);color:var(--okink);border-top-color:transparent}
+.band.wait{background:var(--waitbg);color:var(--waitink);border-top-color:transparent}
+.band.no{background:var(--nobg);color:var(--no);border-top-color:transparent}
+.band.offer{background:var(--lime);color:var(--ink);border-top-color:transparent}
+.meter{height:6px;background:var(--line2);border-radius:3px;margin:5px 0 3px;overflow:hidden}
+.meter i{display:block;height:6px;background:var(--blatt);border-radius:3px}
+.meter i.full{background:var(--no)}
+.band .avail{flex:1;font-size:12px;color:var(--mute)}
+.band .avail b{color:var(--ink);font-size:13px}
+
+/* Knöpfe */
+.btn{height:50px;padding:0 20px;border:0;border-radius:12px;background:var(--haes);color:#fff;font-weight:600;font-size:15px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.sm{height:44px;padding:0 18px}
+.btn.xs{height:40px;padding:0 14px;font-size:14px;border-radius:10px}
+.btn.big{width:100%;height:54px;font-size:16px}
+.btn.sec{background:#fff;color:var(--ink);border:1px solid var(--border2)}
+.btn.out{background:#fff;color:var(--haes);border:1px solid var(--haes)}
+.btn.ghost{background:transparent;color:var(--no);border:1px solid var(--border2)}
+.btn.lime{background:var(--lime);color:var(--ink)}
+.btn.dark{background:var(--ink);color:var(--lime)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.link{border:0;background:none;color:var(--haes);text-decoration:underline;text-underline-offset:3px;min-height:44px;padding:0 6px;font-size:14px}
+.stack{display:flex;flex-direction:column;gap:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>.btn{flex:1 1 140px}
+
+/* Karten, Formulare */
+.card{background:#fff;border-radius:16px;box-shadow:var(--shadow);padding:16px;margin-top:12px}
+.card h2{font-size:22px}
+.muted{color:var(--mute)}
+.small{font-size:13px}
+label.l{display:block;font-size:14px;font-weight:600;margin:14px 0 6px}
+.inp{width:100%;height:48px;border:1px solid var(--border);border-radius:12px;padding:0 12px;font-size:16px;background:#fff;color:var(--ink)}
+select.inp{padding:0 10px}
 .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 12px}
-.btn{background:var(--red);color:light-dark(#fff,#0d1712);border:0;border-radius:12px;padding:12px 18px;min-height:46px;font-weight:600;margin-top:14px}
-.btn.sec{background:transparent;color:var(--ink);border:1px solid var(--line)}
-.nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
-.nav button{flex:1;max-width:200px;border:0;background:none;padding:10px 4px 12px;font-size:13px;color:var(--mute);min-height:56px}
-.nav button[aria-current=page]{color:var(--red);box-shadow:inset 0 3px 0 var(--lime);font-weight:600}
-.nav svg{display:block;margin:0 auto 2px;width:24px;height:24px}
-.sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;z-index:9}
-.sheet.on{display:flex}
-.sheet>div{background:var(--card);width:100%;max-width:640px;max-height:85vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 16px 28px}
-.toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none}
-.toast.on{opacity:1}
-.ulist button{display:flex;width:100%;justify-content:space-between;align-items:center;border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:12px;margin-bottom:8px;min-height:48px;text-align:left}
-.chk{display:flex;gap:10px;align-items:center;font-weight:500}.chk input{width:22px;height:22px;min-height:0;flex:none}
-.empty{color:var(--mute);text-align:center;padding:30px 0}
-@media(prefers-reduced-motion:reduce){.toast{transition:none}}
-@media(max-width:420px){.ev{grid-template-columns:52px minmax(0,1fr)}.when b{font-size:26px}.top h1{font-size:26px}}
-.meta .tag{margin-right:0}
-.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-.tag{font-size:12.5px;font-weight:600;padding:3px 8px;border-radius:8px;background:var(--mint);color:var(--ink);white-space:nowrap}
-.tag.must{background:#cdd600;color:#14231a}
-.tag.warn{background:var(--nobg);color:var(--no)}
-.tag.own{background:#0b5e3d;color:#fff}
-.bus{grid-column:2;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px;font-size:14px}
-.bus .grid2 label{margin-top:4px}
-.bus select{min-height:40px;padding:6px 10px}
-.why{grid-column:2;margin-top:8px}
-.q{background:var(--card);border:2px dashed #cdd600;border-radius:14px;padding:14px 16px;margin:0 0 16px;font-size:14px}
+.chk{display:flex;gap:10px;align-items:center;font-weight:500;min-height:40px}
+.chk input{width:22px;height:22px;accent-color:var(--haes);flex:none;margin:0}
+.stops{display:flex;flex-direction:column;gap:6px}
+.stop{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 14px;border:1px solid var(--border);border-radius:12px;background:#fff;cursor:pointer}
+.stop input{width:20px;height:20px;accent-color:var(--haes);margin:0;flex:none}
+.stop span{flex:1}
+.stop em{font-style:normal;font-size:13px;color:var(--mute)}
+.stop:has(input:checked){border:2px solid var(--haes);background:var(--okbg);padding:0 13px}
+.stop:has(input:checked) em{color:var(--okink);font-weight:600}
+.stepper{display:flex;align-items:center;gap:12px;margin-top:14px;padding:10px 14px;background:var(--creme);border-radius:12px}
+.stepper .tx{flex:1}
+.stepper button{width:44px;height:44px;border-radius:50%;border:1px solid var(--border2);background:#fff;font-size:20px;color:var(--ink);flex:none}
+.stepper button.plus{border:0;background:var(--haes);color:#fff}
+.stepper b.n{font:700 24px "Barlow Condensed",sans-serif;min-width:18px;text-align:center}
+.err{color:var(--no);font-weight:600;font-size:14px;margin:8px 0 0}
+.hint{display:flex;gap:10px;margin-top:14px;padding:12px 14px;background:#f4f5d0;border-radius:12px;font-size:13.5px;color:#3d3f12}
+.hint svg{flex:none;margin-top:1px}
+.q{background:#fff;border:2px dashed var(--lime);border-radius:14px;padding:14px 16px;margin-top:14px;font-size:14px}
 .q b{font-family:"Barlow Condensed",sans-serif;font-size:20px;display:block;margin-bottom:4px}
 .q ol{margin:6px 0 0;padding-left:20px}
-.busplan td{white-space:nowrap}
-.info{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
-.info>div{background:var(--mint);border-radius:10px;padding:8px 10px}
-.info span{display:block;font-size:12.5px;color:var(--mute)}
-.info b{font:700 22px/1.1 "Barlow Condensed",sans-serif;white-space:nowrap}
-.info small{font:500 13px Inter,sans-serif;color:var(--mute)}
-.info .low{background:#f4f1b0;color:#14231a}.info .low span,.info .low small{color:#4b4a1e}
-.info .full{background:var(--nobg)}.info .full b{color:var(--no)}
-.bar{grid-column:1/-1;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
-.bar i{display:block;height:100%;background:#0b6b45}
-.actwrap{grid-column:1/-1;margin-top:10px}
-.actwrap .acts{margin-top:0}
-.actwrap>.count{display:block;margin-left:auto}
-.btn.big{margin-top:0;flex:1 1 220px;font-size:17px;min-height:52px}
-.btn.waitbtn{background:#cdd600;color:#14231a}
-.actwrap .btn.sec{margin-top:0}
-.link{background:none;border:0;color:var(--mute);text-decoration:underline;min-height:44px;padding:0 6px;font-size:14px}
-.link:empty{display:none}.link:disabled{visibility:hidden}
-.okbox{background:var(--okbg);border-left:5px solid var(--ok);border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:8px}
-.okbox b{display:block;color:var(--ok);font-size:16px;margin-bottom:2px}
-.okbox.wait{background:#f4f1b0;border-color:#9a9500;color:#14231a}.okbox.wait b{color:#14231a}
-.state{margin:0 0 8px;font-size:14px;font-weight:600}
-.nobus{grid-column:2;font-size:13px;color:var(--mute);margin-top:4px}
-.ev .why{grid-column:1/-1}
-.ev>.acts{grid-column:1/-1}
-.done{text-align:center;padding:10px 0}
-.done h2{font-size:30px;margin:12px 0 8px}
-.done p{margin:4px 0}
-.err{color:var(--no);font-weight:600;min-height:1em;margin:8px 0 0}
-@media(max-width:420px){.info b{font-size:19px}}
-.bell{position:relative;background:rgba(255,255,255,.14);border:0;border-radius:50%;width:44px;height:44px;flex:none;display:grid;place-items:center}
-.bell i{position:absolute;top:-2px;right:-2px;background:#cdd600;color:#14231a;font:700 12px/18px Inter,sans-serif;min-width:18px;height:18px;border-radius:9px;font-style:normal}
-.okbox.offer{background:#f4f1b0;border-color:#cdd600;color:#14231a}.okbox.offer b{color:#14231a}
-.banner{display:block;width:100%;text-align:left;background:#cdd600;color:#14231a;border:0;border-radius:14px;padding:14px 16px;margin:0 0 16px;font-size:14px}
-.banner b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:21px}
-.who{margin-left:0!important}.top .row>div{flex:1}
-.mlist{margin-top:12px}
-.mrow{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.banner{display:flex;gap:12px;align-items:center;width:100%;text-align:left;margin-top:14px;background:var(--lime);color:var(--ink);border:0;border-radius:14px;padding:12px 14px;font-size:13.5px}
+.banner b{display:block;font:700 19px/1.1 "Barlow Condensed",sans-serif}
+.empty{color:var(--mute);text-align:center;padding:36px 10px}
+.demo{font-size:12.5px;color:var(--mute);margin:12px 0 0}
+
+/* Verwaltung */
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:14px}
+.tiles>div{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 4px;text-align:center}
+.tiles b{display:block;font:700 26px/1 "Barlow Condensed",sans-serif}
+.tiles span{font-size:11.5px;color:var(--mute)}
+.tiles .t-bus{background:var(--haes);border-color:var(--haes);color:#fff}.tiles .t-bus span{color:#d9ece1}
+.tiles .t-wait{background:var(--waitbg);border-color:var(--waitbg);color:var(--waitink)}.tiles .t-wait span{color:var(--waitink)}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}
+td,th{padding:8px 0;border-bottom:1px solid var(--line2);text-align:left;vertical-align:top}
+tr:last-child td{border-bottom:0}
+th{font-size:12.5px;color:var(--mute);font-weight:500}
+td.n,th.n{text-align:right;font-weight:700;padding-left:8px}
+td small{color:var(--mute)}
+.arow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:#fff;border:0;border-radius:14px;box-shadow:var(--shadow);padding:10px 12px;margin-top:8px;color:var(--ink)}
+.arow .date{width:46px;padding:4px 0 6px}.arow .date b{font-size:24px}
+.arow .bd{flex:1}
+.arow h3{font-size:19px}
+.arow svg{flex:none;color:var(--mute)}
+.mrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line2)}
+.mrow>div{grid-column:1/-1}
 .mrow small{color:var(--mute);overflow-wrap:anywhere}
-.mrow select{min-height:40px;padding:6px 8px;font-size:14px}
-@media(max-width:560px){.mrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.mrow>div{grid-column:1/-1}}
-.nav button{font-size:12px}
+.mrow select{height:40px;font-size:14px}
+.mrow .link{grid-column:1/-1;justify-self:start;padding:0;min-height:32px;color:var(--no)}
+
+/* Vollbild-Seiten: Anmelden, Bestätigung, Angebot */
+.login{min-height:100vh;min-height:100dvh;background:var(--tanne);color:#fff;display:flex;flex-direction:column}
+.login .hero{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:40px 28px 24px;text-align:center}
+.login .hero img{width:148px;height:148px;border-radius:50%;background:var(--creme);padding:10px;object-fit:contain;border:4px solid var(--lime)}
+.login .hero h1{font-size:44px;margin-top:6px}
+.login .hero p{margin:10px 0 0;color:#d4e2da;max-width:300px}
+.login .form{background:var(--creme);color:var(--ink);padding:24px 24px 34px}
+.login .form .inp{height:52px;border-width:1.5px;border-color:var(--border2)}
+.foot{display:flex;justify-content:center;gap:20px;margin-top:14px;font-size:13px}
+.done-top{color:#fff;padding:56px 24px 34px;text-align:center;background:var(--haes)}
+.done-top.wait{background:var(--lime);color:var(--ink)}
+.done-top.neutral{background:var(--ink)}
+.done-top .ring{width:84px;height:84px;margin:0 auto;border-radius:50%;background:var(--lime);display:flex;align-items:center;justify-content:center}
+.done-top.wait .ring{background:var(--tanne)}
+.done-top.neutral .ring{background:#3b4a41}
+.done-top h1{font-size:38px;margin-top:18px}
+.done-top p{margin:6px auto 0;max-width:330px;opacity:.9}
+dl.facts2{margin:14px 0 0;display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px 12px;font-size:14.5px}
+dl.facts2 dt{color:var(--mute)}
+dl.facts2 dd{margin:0}
+.push{margin-top:12px;background:var(--ink);color:#fff;border-radius:14px;padding:12px 14px;display:flex;gap:12px;align-items:center;font-size:13.5px}
+.push img{width:34px;height:34px;border-radius:8px;background:var(--creme);padding:2px;flex:none}
+.clock{margin-top:14px;padding:12px;border-radius:12px;background:var(--waitbg);display:flex;align-items:center;gap:12px;font-size:13.5px;color:var(--waitink)}
+.clock b{display:block;font:700 24px/1.1 "Barlow Condensed",sans-serif;color:#3d2900}
+
+/* Untere Navigation */
+.nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:520px;background:#fff;border-top:1px solid var(--line);display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+.nav:empty{display:none}
+.nav button{border:0;background:none;min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--mute);font-size:12px;font-weight:500}
+.nav button[aria-current=page]{color:var(--haes);font-weight:700;box-shadow:inset 0 3px 0 var(--lime)}
+
+/* Bottom-Sheet und Hinweis */
+.sheet{position:fixed;inset:0;background:rgba(10,30,20,.55);display:none;align-items:flex-end;justify-content:center;z-index:9}
+.sheet.on{display:flex}
+.sheet>div{background:#fff;width:100%;max-width:520px;max-height:92vh;max-height:92dvh;overflow:auto;border-radius:22px 22px 0 0;padding:10px 20px 26px;padding-bottom:max(26px,env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(0,0,0,.2)}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--border);margin:0 auto 12px}
+.sheet h2{font-size:28px}
+.shead{display:flex;align-items:flex-start;gap:10px}
+.shead>div{flex:1}
+.x{width:44px;height:44px;border-radius:50%;border:0;background:var(--soft);display:grid;place-items:center;flex:none;margin-top:-4px}
+.lbl{margin-top:16px;font-size:14px;font-weight:600}
+.ulist button{display:flex;width:100%;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--border);background:#fff;border-radius:12px;padding:10px 14px;margin-bottom:8px;min-height:52px;text-align:left}
+.pill{font-size:12px;font-weight:600;padding:3px 9px;border-radius:6px;background:var(--soft);color:var(--mute);white-space:nowrap}
+.pill.resp{background:var(--okbg);color:var(--okink)}
+.toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:10;max-width:90vw}
+.toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(max-width:360px){.facts>div{padding:8px 10px}.tiles b{font-size:22px}}
 </style>
 </head>
 <body>
-<header class="top"><div class="row">
-<img class="crest" alt="Logo Narrengilde Oberried 1949 e.V." src="data:image/png;base64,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">
-<div><h1>Narrengilde Oberried</h1><small id="sub">Fasnacht 2027</small></div>
-<button class="bell" id="bell" data-bell="1" hidden></button><button class="who" id="whoBtn">Anmelden</button>
-</div></header>
-<svg class="blatz" aria-hidden="true" preserveAspectRatio="none"><defs><pattern id="bl" width="96" height="26" patternUnits="userSpaceOnUse"><rect width="96" height="10" fill="#0b5e3d"/><path d="M0 0h24v12a12 12 0 0 1-24 0z" fill="#0b6b45"/><path d="M24 0h24v12a12 12 0 0 1-24 0z" fill="#1a9a4a"/><path d="M48 0h24v12a12 12 0 0 1-24 0z" fill="#0b6b45"/><path d="M72 0h24v12a12 12 0 0 1-24 0z" fill="#cdd600"/></pattern></defs><rect width="100%" height="26" fill="url(#bl)"/></svg>
-<main id="app"></main>
-<nav class="nav" id="nav"></nav>
-<div class="sheet" id="sheet" role="dialog" aria-modal="true"><div id="sheetBody"></div></div>
-<div class="toast" id="toast" role="status"></div>
+<div class="shell">
+<div id="app"></div>
+</div>
+<nav class="nav" id="nav" aria-label="Hauptmenü"></nav>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Dialog"><div id="sheetBody"></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
 {
-const DAYS=['So','Mo','Di','Mi','Do','Fr','Sa'],DAYL=['Sonntag','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'],MON=['Jan','Feb','März','Apr','Mai','Juni','Juli','Aug','Sep','Okt','Nov','Dez'];
+const DAYS=['So','Mo','Di','Mi','Do','Fr','Sa'],DAYL=['Sonntag','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'];
+const MON=['Jan','Feb','März','Apr','Mai','Juni','Juli','Aug','Sep','Okt','Nov','Dez'],MONL=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pd=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-const KEY='vereinsapp-demo-v6';
+const KEY='vereinsapp-demo-v7';
+const LOGO='logo.png';
 const HIN=['Grundschule, Oberried','Weilersbacher Weg, Oberried','Sonne, Kirchzarten'];
+const HIN_OFF=[-15,-10,0]; // Minuten vor der Abfahrtszeit aus dem Kalender (Annahme für den Prototyp)
 const RUECK=['Kreisverkehr, Zarten','Grundschule, Kirchzarten','Weilersbacher Weg, Oberried','Grundschule, Oberried'];
 const GROUPS={haes:'Hästräger',guggi:'Guggi',beides:'Häs + Guggi',passiv:'Passiv'};
 // Aus dem Veranstaltungskalender Fasnacht 2027 (Stand 11.11.2026)
@@ -201,239 +278,431 @@ function seed(){
   events.forEach((e,i)=>members.forEach((m,j)=>{if(m.id==='m0'||m.id==='m5')return;const r=(i*7+j*13)%10;
     if(r<6)signups[e.id+'|'+m.id]={s:'an',kids:e.kids&&r<2?r+1:0,hin:e.bus&&r<5?String(r%3):'',rueck:e.bus&&r<5?String((r+j)%4):'',fahrt:0,ts:j};
     else if(r<8)signups[e.id+'|'+m.id]={s:'ab',kids:0,why:e.pflicht?'Krank':''}}));
+  // Vogteitreffen: Bus voll, damit man die Warteliste ausprobieren kann
+  const vt=events.find(e=>e.title==='17. Vogteitreffen Nachtumzug');let v=0;
+  ['m11','m13','m14'].forEach((id,i)=>{signups[vt.id+'|'+id]={s:'warte',kids:0,hin:String(i%3),rueck:'3',fahrt:0,ts:100+i}});
+  members.forEach(m=>{const x=signups[vt.id+'|'+m.id];if(x&&x.s==='an'&&x.hin!=='')v+=1+(x.kids||0)});vt.seats=v;
+  // Rosenmontag: ein frei gewordener Platz wird Anna angeboten
   const rm=events.find(e=>e.title==='Rosenmontagsumzug');let u=0;
   members.forEach(m=>{const x=signups[rm.id+'|'+m.id];if(x&&x.s==='an'&&x.hin!=='')u+=1+(x.kids||0)});
-  rm.seats=u+1;signups[rm.id+'|m0']={s:'angebot',kids:0,hin:'0',rueck:'3',fahrt:0,ts:1,offerAt:Date.now()-3*36e5};
+  rm.seats=u+1;signups[rm.id+'|m0']={s:'angebot',kids:0,hin:'0',rueck:'3',fahrt:0,ts:1,offerAt:Date.now()-20*6e4};
   signups[rm.id+'|m1']={s:'warte',kids:0,hin:'1',rueck:'2',fahrt:0,ts:2};
   return{members,events,signups,me:null};
 }
 let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!S.events)S=seed();
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
-let view='termine',filter='alle',editing=null;
+
+// Ansicht
+let view='termine',filter='alle',vtab='termine',adm=null,atab='bus',editing=null,done=null,offerId=null,msearch='',loginSent=false,bk=null;
 const $=id=>document.getElementById(id);
 const me=()=>S.members.find(m=>m.id===S.me);
 const isResp=()=>me()?.role==='verantwortlich';
+const ev=id=>S.events.find(e=>e.id===id);
 const sg=(e,m)=>S.signups[e+'|'+m];
 const own=e=>/^Oberried/.test(e.place);
 const times=s=>(s||'').split('|').filter(Boolean);
-const t=s=>s?s+' Uhr':'';
-function toast(x){const el=$('toast');el.textContent=x;el.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('on'),1800)}
+const dot=s=>(s||'').replace(':','.');
+const uhr=s=>s?dot(s)+' Uhr':'offen';
+const plural=(n,a,b)=>n+' '+(n===1?a:b);
+const initials=n=>n.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+function toast(x){const el=$('toast');el.textContent=x;el.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('on'),2000)}
 const onBus=x=>x&&x.s==='an'&&x.hin!==''&&x.hin!=null;
 const holds=x=>onBus(x)||x?.s==='angebot';
 function used(e,skip){let n=0;S.members.forEach(m=>{if(m.id===skip)return;const x=sg(e.id,m.id);if(holds(x))n+=1+(x.kids||0)});return n}
 const free=(e,skip)=>Math.max(0,(e.seats||0)-used(e,skip));
-function waitPos(e,mid){const w=S.members.map(m=>[m.id,sg(e.id,m.id)]).filter(([,x])=>x?.s==='warte').sort((a,b)=>a[1].ts-b[1].ts);return w.findIndex(([id])=>id===mid)+1}
-function tally(e){let an=0,ab=0,kids=0,bus=0;S.members.forEach(m=>{const x=sg(e.id,m.id);if(!x)return;if(x.s==='an'){an++;kids+=x.kids||0;if(x.hin!==''&&x.hin!=null)bus++}else ab++});return{an,ab,kids,bus,open:S.members.length-an-ab}}
-function weeks(list){const g={};list.forEach(e=>{const d=pd(e.date),mo=new Date(d);mo.setDate(d.getDate()-(d.getDay()+6)%7);const k=iso(mo);(g[k]=g[k]||[]).push(e)});return Object.keys(g).sort().map(k=>[k,g[k].sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))])}
-function wkTitle(k){const s=pd(k),u=new Date(s);u.setDate(s.getDate()+6);return `${s.getDate()}.${s.getMonth()!==u.getMonth()?' '+MON[s.getMonth()]:''} bis ${u.getDate()}. ${MON[u.getMonth()]}`}
-function tags(e){const a=[];
-  a.push(own(e)?'<span class="tag own">Eigene Veranstaltung</span>':'<span class="tag">Auswärts</span>');
-  if(e.pflicht)a.push('<span class="tag must">Pflicht</span>');
-  if(e.haes)a.push('<span class="tag">Häs</span>');
-  if(e.guggi)a.push('<span class="tag">Guggis</span>');
-  if(e.maske)a.push('<span class="tag">Maske mitbringen</span>');
-  if(e.u18==='X'||e.u18==='(X)')a.push(`<span class="tag warn">U18 nur mit Eltern${e.u18==='(X)'?' (eingeschränkt)':''}</span>`);
-  if(e.u18==='n.O.')a.push('<span class="tag">U18 noch offen</span>');
-  if(e.note)a.push(`<span class="tag">${esc(e.note)}</span>`);
-  return a.join('');}
-function opts(list,val,empty){return `<option value="">${empty}</option>`+list.map((n,i)=>`<option value="${i}" ${String(val)===String(i)?'selected':''}>${i+1} · ${esc(n)}</option>`).join('')}
-function evCard(e){
-  const d=pd(e.date),x=sg(e.id,S.me),tl=tally(e),h=times(e.hin),r=times(e.rueck);
-  const head=`<div class="when"><i>${DAYS[d.getDay()]}</i><b>${d.getDate()}.</b><i>${MON[d.getMonth()]}</i></div>
-  <h3>${esc(e.title)}</h3><div class="meta">${e.time?'Beginn '+t(e.time):'Beginn noch offen'} · ${esc(e.place)}<div class="tags">${tags(e)}</div></div>`;
-  if(!e.bus){
-    const kids=e.kids&&x?.s==='an'?`<span class="kids">Kinder <button data-k="-1" data-e="${e.id}" aria-label="Ein Kind weniger">−</button><b>${x.kids||0}</b><button data-k="1" data-e="${e.id}" aria-label="Ein Kind mehr">+</button></span>`:'';
-    const why=e.pflicht&&x?.s==='ab'?`<div class="why"><label for="w${e.id}">Pflichttermin: Grund für die Absage</label><input id="w${e.id}" data-why="${e.id}" value="${esc(x.why||'')}" placeholder="z. B. krank, Arbeit"></div>`:'';
-    return `<article class="ev">${head}<div class="nobus">Kein Bus, Treffpunkt vor Ort</div>
-    <div class="acts"><span class="tog"><button class="an" data-s="an" data-e="${e.id}" aria-pressed="${x?.s==='an'}">Ich komme</button><button class="ab" data-s="ab" data-e="${e.id}" aria-pressed="${x?.s==='ab'}">Ich komme nicht</button></span>${kids}
-    <button class="count" data-list="${e.id}">${tl.an} kommen</button></div>${why}</article>`;
-  }
-  const fr=free(e),pct=e.seats?Math.min(100,Math.round(used(e)/e.seats*100)):0;
-  const info=`<div class="info"><div><span>Abfahrt</span><b>${h.length?h.join(' / '):'offen'}</b></div><div><span>Rückfahrt</span><b>${r.length?r.join(' / '):'offen'}</b></div><div class="${fr===0?'full':fr<=5?'low':''}"><span>Freie Plätze</span><b>${fr} <small>von ${e.seats}</small></b></div>
-  <div class="bar" aria-hidden="true"><i style="width:${pct}%"></i></div></div>`;
-  let act;
-  if(onBus(x)){const f=h.length>1?' · Fahrt '+h[x.fahrt||0]:'';
-    act=`<div class="okbox"><b>✓ Du bist für den Bus angemeldet</b>Einstieg ${Number(x.hin)+1} · ${esc(HIN[x.hin])}${x.rueck!==''?'<br>Ausstieg '+(Number(x.rueck)+1)+' · '+esc(RUECK[x.rueck]):''}${f}${x.kids?'<br>'+x.kids+(x.kids>1?' Kinder':' Kind')+' angemeldet':''}</div>
-    <div class="acts"><button class="btn sec" data-book="${e.id}">Ändern</button><button class="btn sec" data-cancel="${e.id}">Vom Bus abmelden</button></div>`}
-  else if(x?.s==='angebot')act=`<div class="okbox offer"><b>Ein Platz ist für dich frei geworden!</b>Du warst auf der Warteliste. Möchtest du den Platz im Bus annehmen? Antworte bis <b style="display:inline;font-size:inherit">${until(x)}</b>, sonst geht der Platz an die nächste Person.</div><div class="acts"><button class="btn big" data-accept="${e.id}">Platz annehmen</button><button class="btn sec" data-decline="${e.id}">Platz freigeben</button></div>`;
-  else if(x?.s==='warte')act=`<div class="okbox wait"><b>Du stehst auf der Warteliste (Platz ${waitPos(e,S.me)})</b>Wird ein Platz frei, bekommst du eine Handy-Mitteilung und eine E-Mail und hast 24 Stunden Zeit, ihn anzunehmen oder freizugeben.</div><div class="acts"><button class="btn sec" data-cancel="${e.id}">Von der Warteliste nehmen</button></div>`;
-  else{
-    const st=x?.s==='an'?'<p class="state">Du kommst mit eigener Anreise.</p>':x?.s==='ab'?'<p class="state">Du hast abgesagt.</p>':'';
-    act=`${st}<div class="acts">${fr>0?`<button class="btn big" data-book="${e.id}">Für den Bus anmelden</button>`:`<button class="btn big waitbtn" data-book="${e.id}">Bus voll · auf die Warteliste</button>`}
-    <button class="link" data-s="an" data-e="${e.id}" data-own="1">${x?.s==='an'?'':'Ich komme ohne Bus'}</button><button class="link" data-s="ab" data-e="${e.id}">${x?.s==='ab'?'':'Ich komme nicht'}</button></div>
-    ${e.pflicht&&x?.s==='ab'?`<div class="why"><label for="w${e.id}">Pflichttermin: Grund für die Absage</label><input id="w${e.id}" data-why="${e.id}" value="${esc(x.why||'')}" placeholder="z. B. krank, Arbeit"></div>`:''}`}
-  return `<article class="ev">${head}${info}<div class="actwrap">${act}<button class="count" data-list="${e.id}">${tl.an} angemeldet</button></div></article>`;
-}
-function bookSheet(id){
-  const e=S.events.find(x=>x.id===id),x=sg(id,S.me)||{},h=times(e.hin),r=times(e.rueck),fr=free(e,S.me),d=pd(e.date),wait=fr<1;
-  openSheet(`<h2 style="font-size:26px">${wait?'Warteliste':'Busanmeldung'}: ${esc(e.title)}</h2><p class="demo">${DAYL[d.getDay()]}, ${d.getDate()}. ${MON[d.getMonth()]} · ${wait?'Der Bus ist voll.':fr+' freie Plätze'}</p>
-  <form id="bookForm" data-e="${id}">
-  ${h.length>1?`<label for="bF">Welche Fahrt?</label><select id="bF">${h.map((v,i)=>`<option value="${i}" ${String(x.fahrt||0)===String(i)?'selected':''}>Hin ${v} Uhr, zurück ${r[i]||r[0]||'offen'} Uhr</option>`).join('')}</select>`:''}
-  <label for="bH">Wo steigst du ein?</label><select id="bH">${HIN.map((n,i)=>`<option value="${i}" ${String(x.hin??0)===String(i)?'selected':''}>${i+1} · ${esc(n)}</option>`).join('')}</select>
-  <label for="bR">Wo steigst du auf der Rückfahrt aus?</label><select id="bR">${RUECK.map((n,i)=>`<option value="${i}" ${String(x.rueck??3)===String(i)?'selected':''}>${i+1} · ${esc(n)}</option>`).join('')}<option value="" ${x.rueck===''?'selected':''}>Ich fahre nicht mit zurück</option></select>
-  ${e.kids?`<label for="bK">Wie viele Kinder fahren mit?</label><select id="bK">${[0,1,2,3,4,5].map(n=>`<option ${Number(x.kids||0)===n?'selected':''}>${n}</option>`).join('')}</select><p class="demo" style="margin-top:6px">Jedes Kind zählt als eigener Platz.</p>`:''}
-  <p class="err" id="bErr" role="alert"></p>
-  <button class="btn" type="submit">${wait?'Auf die Warteliste':'Verbindlich anmelden'}</button> <button class="btn sec" type="button" data-close>Abbrechen</button></form>`);
-}
-function offerSheet(){const o=myOffers();
-  openSheet(`<h2 style="font-size:26px;margin-bottom:8px">Benachrichtigungen</h2>${o.length?o.map(e=>{const d=pd(e.date);return `<div class="okbox offer"><b>Freier Platz: ${esc(e.title)}</b>${DAYL[d.getDay()]}, ${d.getDate()}. ${MON[d.getMonth()]} · Abfahrt ${esc(times(e.hin)[0]||'offen')} Uhr<br>Antwort bis ${until(sg(e.id,S.me))}</div><div class="acts" style="margin-bottom:14px"><button class="btn" data-accept="${e.id}">Platz annehmen</button><button class="btn sec" data-decline="${e.id}">Platz freigeben</button></div>`}).join(''):'<p class="empty">Keine neuen Benachrichtigungen.</p>'}<button class="btn sec" data-close>Schließen</button>`)}
-function doneSheet(ok,title,lines){
-  openSheet(`<div class="done ${ok?'':'neutral'}"><svg viewBox="0 0 64 64" width="72" height="72" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="${ok?'#0f7a43':'#53625a'}"/><path d="M19 33l9 9 17-19" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><h2>${title}</h2>${lines.map(l=>`<p>${l}</p>`).join('')}<button class="btn" data-close>Fertig</button></div>`);
-}
-function promote(e){S.members.map(m=>[m.id,sg(e.id,m.id)]).filter(([,x])=>x?.s==='warte').sort((a,b)=>a[1].ts-b[1].ts).forEach(([,x])=>{if(free(e)>=1+(x.kids||0)){x.s='angebot';x.offerAt=Date.now()}})}
-const DAY=864e5;const until=x=>{const d=new Date((x.offerAt||Date.now())+DAY);return DAYS[d.getDay()]+' '+d.getDate()+'. '+MON[d.getMonth()]+', '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+' Uhr'};
+const waitList=e=>S.members.map(m=>[m,sg(e.id,m.id)]).filter(([,x])=>x?.s==='warte').sort((a,b)=>a[1].ts-b[1].ts);
+const waitPos=(e,mid)=>waitList(e).findIndex(([m])=>m.id===mid)+1;
+function tally(e){let an=0,ab=0,kids=0,bus=0,wait=0,offer=0;S.members.forEach(m=>{const x=sg(e.id,m.id);if(!x)return;if(x.s==='an'){an++;kids+=x.kids||0;if(onBus(x))bus++}else if(x.s==='ab')ab++;else if(x.s==='warte')wait++;else if(x.s==='angebot')offer++});return{an,ab,kids,bus,wait,offer,ohne:an-bus,open:S.members.length-an-ab-wait-offer}}
+function addMin(t,min){if(!t)return'';const[h,m]=t.split(':').map(Number);let x=(h*60+m+min+1440)%1440;return String(Math.floor(x/60)).padStart(2,'0')+':'+String(x%60).padStart(2,'0')}
+const stopTime=(e,fahrt,i)=>addMin(times(e.hin)[fahrt]||times(e.hin)[0]||'',HIN_OFF[i]);
+const dateLong=e=>{const d=pd(e.date);return `${DAYS[d.getDay()]}, ${d.getDate()}. ${MONL[d.getMonth()]}`};
+const DAY=864e5;
+const untilDate=x=>new Date((x.offerAt||Date.now())+DAY);
+const fmtUntil=x=>{const d=untilDate(x);return `${DAYL[d.getDay()]}, ${d.getDate()}. ${MON[d.getMonth()]} um ${String(d.getHours()).padStart(2,'0')}.${String(d.getMinutes()).padStart(2,'0')} Uhr`};
+function promote(e){waitList(e).forEach(([,x])=>{if(free(e)>=1+(x.kids||0)){x.s='angebot';x.offerAt=Date.now()}})}
 function expire(){S.events.forEach(e=>{let ch=false;S.members.forEach(m=>{const x=sg(e.id,m.id);if(x?.s==='angebot'&&x.offerAt&&Date.now()-x.offerAt>DAY){delete S.signups[e.id+'|'+m.id];ch=true}});if(ch)promote(e)});save()}
 const myOffers=()=>S.events.filter(e=>sg(e.id,S.me)?.s==='angebot');
-const _q=0;const QUESTIONS=`<div class="q"><b>Zum Klären mit Heiko</b>Alles hier ist ein Vorschlag. Was passt, was fehlt, was ist zu viel?
-<ol>
-<li>Pflichttermine: Soll bei einer Absage ein Grund nötig sein?</li>
+
+// Symbole (Strich-Icons)
+const I={
+ cal:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>',
+ bus:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M8 18v3M16 18v3"/><circle cx="8" cy="14.5" r=".8"/><circle cx="16" cy="14.5" r=".8"/></svg>',
+ home:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21V9l9-6 9 6v12M9 21v-6h6v6"/></svg>',
+ user:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>',
+ check:(c='currentColor',s=20)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M20 6 9 17l-5-5"/></svg>`,
+ clock:(c='currentColor',s=20)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>`,
+ x:(s=20)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="flex:none"><path d="M6 6l12 12M18 6 6 18"/></svg>`,
+ info:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>',
+ bell:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/></svg>',
+ back:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18 9 12l6-6"/></svg>',
+ chev:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>',
+ pen:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+ mail:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>'
+};
+
+const QUESTIONS=`<div class="q"><b>Zum Klären mit Heiko</b>Alles hier ist ein Vorschlag. Was passt, was fehlt, was ist zu viel?
+<ol><li>Pflichttermine: Soll bei einer Absage ein Grund nötig sein?</li>
 <li>Gruppen: Sollen Hästräger und Guggis nur die Termine sehen, die für sie gelten?</li>
 <li>U18: Sollen Mitglieder unter 18 einen Elternteil als Begleitung angeben müssen?</li>
 <li>Kinder: Bei welchen Terminen dürfen Kinder mit angemeldet werden?</li>
 <li>Gibt es einen Anmeldeschluss, z. B. für die Busbestellung?</li></ol></div>`;
+
+// Bausteine
+function header(){const m=me(),no=myOffers().length;
+  return `<header class="top"><img class="crest" src="${LOGO}" alt="Logo Narrengilde Oberried 1949 e.V."><div class="tt"><div class="eyebrow">Narrengilde Oberried</div><h1>Fasnacht 2027</h1></div>
+  <button class="iconbtn" data-bell="1" aria-label="${no?plural(no,'neue Benachrichtigung','neue Benachrichtigungen'):'Benachrichtigungen'}">${I.bell}${no?`<i>${no}</i>`:''}</button>
+  <button class="avatar" data-v="profil" aria-label="Profil von ${esc(m.name)}">${esc(initials(m.name))}</button></header><div class="blatz"></div>`}
+function dateBox(e,cls=''){const d=pd(e.date);return `<div class="date ${e.pflicht?'must':''} ${cls}"><small>${DAYS[d.getDay()].toUpperCase()}</small><b>${d.getDate()}</b><span>${MON[d.getMonth()]}</span></div>`}
+function tags(e){const a=[];
+  if(e.haes)a.push('Häs');if(e.guggi)a.push('Guggis');if(e.maske)a.push('Maske');
+  let h=a.map(t=>`<span class="tag">${t}</span>`).join('');
+  if(e.u18==='X')h+='<span class="tag warn">U18 mit Eltern</span>';
+  if(e.u18==='(X)')h+='<span class="tag warn">U18 eingeschränkt</span>';
+  if(e.u18==='n.O.')h+='<span class="tag warn">U18 noch offen</span>';
+  if(e.kids)h+='<span class="tag">Kinder erlaubt</span>';
+  if(e.note)h+=`<span class="tag">${esc(e.note)}</span>`;
+  return h?`<div class="tags">${h}</div>`:''}
+function busLine(x,e){const h=times(e.hin);const f=h.length>1?`Fahrt ${(x.fahrt||0)+1} · `:'';
+  return `${f}ab ${esc(HIN[x.hin])}${x.kids?' · '+plural(x.kids,'Kind','Kinder'):''}`}
+function evCard(e){
+  const x=sg(e.id,S.me),tl=tally(e),h=times(e.hin),r=times(e.rueck),fr=e.bus?free(e):0,full=e.bus&&fr===0;
+  const badges=[e.pflicht?'<span class="badge">PFLICHT</span>':'',full?'<span class="badge full">BUS VOLL</span>':'',own(e)?'<span class="badge home">Bei uns</span>':''].join('');
+  const head=`<div class="hd">${dateBox(e)}<div class="bd">${badges?`<div class="badges">${badges}</div>`:''}<h3>${esc(e.title)}</h3>
+    <div class="sub">${esc(e.place)}<br>${e.time?'Beginn '+uhr(e.time):'Beginn noch offen'}</div>${tags(e)}
+    <button class="count" data-list="${e.id}">${plural(tl.an,'Zusage','Zusagen')}${isResp()?' · Details':''}</button></div></div>`;
+  const facts=e.bus?`<div class="facts"><div>Abfahrt<b>${h.length?h.map(dot).join(' / '):'offen'}</b></div><div>Rückfahrt<b>${r.length?r.map(dot).join(' / '):'offen'}</b></div><div class="${full?'full':fr<=5?'low':''}">Bus<b>${full?'voll':fr+' frei'}</b></div></div>`:'';
+  let band;
+  if(onBus(x))band=`<div class="band ok">${I.check('#0f6b44')}<div class="tx"><b>Angemeldet mit Bus</b><br>${busLine(x,e)}</div><button class="btn out xs" data-book="${e.id}">Ändern</button></div>`;
+  else if(x?.s==='angebot')band=`<div class="band offer"><div class="tx"><b>Ein Platz ist für dich frei!</b><br>Antwort bis ${fmtUntil(x)}</div><button class="btn dark xs" data-offer="${e.id}">Ansehen</button></div>`;
+  else if(x?.s==='warte')band=`<div class="band wait">${I.clock('#8a5a00')}<div class="tx"><b>Warteliste · Platz ${waitPos(e,S.me)}</b><br>Wir melden uns, sobald ein Platz frei wird.</div><button class="btn sec xs" data-book="${e.id}">Ändern</button></div>`;
+  else if(x?.s==='an')band=`<div class="band ok">${I.check('#0f6b44')}<div class="tx"><b>Du kommst</b><br>${e.bus?'Ohne Bus, eigene Anreise':'Treffpunkt vor Ort'}${x.kids?' · '+plural(x.kids,'Kind','Kinder'):''}</div><button class="btn out xs" data-book="${e.id}">Ändern</button></div>`;
+  else if(x?.s==='ab')band=`<div class="band no">${I.x(18)}<div class="tx"><b>Abgemeldet</b>${x.why?'<br>Grund: '+esc(x.why):e.pflicht?'<br>Pflichttermin: bitte Grund angeben':''}</div><button class="btn sec xs" data-book="${e.id}">Ändern</button></div>`;
+  else if(e.bus){const pct=e.seats?Math.min(100,Math.round(used(e)/e.seats*100)):100;
+    band=`<div class="band"><div class="avail">Bus ${e.seats} Plätze<div class="meter" aria-hidden="true"><i class="${full?'full':''}" style="width:${pct}%"></i></div><b>${full?'Bus voll · Warteliste möglich':fr<=5?'Nur noch '+plural(fr,'Platz','Plätze')+' frei':fr+' Plätze frei'}</b></div>
+    <button class="btn ${full?'lime':''} sm" data-book="${e.id}">${full?'Warteliste':'Anmelden'}</button></div>`}
+  else band=`<div class="band"><div class="avail"><b>Kein Bus</b><br>Treffpunkt vor Ort</div><button class="btn sm" data-book="${e.id}">Anmelden</button></div>`;
+  return `<article class="ev" id="card-${e.id}">${head}${facts}${band}</article>`;
+}
+function weeks(list){const g={};list.forEach(e=>{const d=pd(e.date),mo=new Date(d);mo.setDate(d.getDate()-(d.getDay()+6)%7);const k=iso(mo);(g[k]=g[k]||[]).push(e)});return Object.keys(g).sort().map(k=>[k,g[k].sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))])}
+function weekNo(k){const all=weeks(S.events).map(([w])=>w).filter(w=>w>='2027-01-01');const i=all.indexOf(k);return i<0?null:i+1}
+function rangeTxt(evs){const a=pd(evs[0].date),b=pd(evs[evs.length-1].date);
+  if(iso(a)===iso(b))return `${a.getDate()}. ${MONL[a.getMonth()]}`;
+  return a.getMonth()===b.getMonth()?`${a.getDate()}.–${b.getDate()}. ${MONL[b.getMonth()]}`:`${a.getDate()}. ${MON[a.getMonth()]} – ${b.getDate()}. ${MON[b.getMonth()]}`}
+function weekBlocks(list){return weeks(list).map(([k,evs])=>{const n=weekNo(k);return `<div class="wk"><h2>${n?n+'. Wochenende':'Vorab im Dezember'}</h2><span>${rangeTxt(evs)}</span></div>`+evs.map(evCard).join('')}).join('')}
+
+// Bildschirme
+function renderLogin(){
+  return `<div class="login"><div class="hero"><img src="${LOGO}" alt="Narrengilde Oberried 1949 e.V."><div class="eyebrow" style="margin-top:22px;letter-spacing:.1em">Narrengilde Oberried 1949 e.V.</div><h1>Fasnacht 2027</h1>
+  <p>Melde dich zu den Fahrten an, wähle deine Haltestelle und sieh sofort, ob noch Plätze im Bus frei sind.</p></div>
+  <div class="blatz" style="background-color:var(--creme)"></div>
+  <div class="form">${loginSent?`<h2 style="font-size:26px">Schau in dein Postfach</h2><p style="margin:6px 0 0">Wir haben dir einen Anmelde-Link geschickt. Ein Tipp darauf, und du bist drin.</p>
+    <button class="btn big" data-pick="1" style="margin-top:16px">Link öffnen (im Prototyp: Person wählen)</button>
+    <p class="demo" style="text-align:center">Im Prototyp wird keine echte E-Mail verschickt.</p><div style="text-align:center"><button class="link" data-resend="1">Andere E-Mail-Adresse</button></div>`
+  :`<form id="loginForm"><label class="l" for="mail" style="margin-top:0">Deine E-Mail-Adresse</label><input class="inp" id="mail" type="email" autocomplete="email" placeholder="name@beispiel.de" required>
+    <button class="btn big" type="submit" style="margin-top:14px">${I.mail}Anmelde-Link schicken</button></form>
+    <p style="margin:14px 0 0;font-size:13px;color:var(--mute);text-align:center">Kein Passwort nötig: Du bekommst einen Link per E-Mail und bist mit einem Tipp drin.</p>
+    <div style="text-align:center;margin-top:4px"><button class="link" data-pick="1">Prototyp ohne E-Mail testen</button></div>`}
+  <div class="foot"><button class="link" data-legal="ds">Datenschutz</button><button class="link" data-legal="imp">Impressum</button></div></div></div>`;
+}
 function renderTermine(){
-  let list=S.events;const mine=me();
+  let list=S.events;const m=me();
   if(filter==='offen')list=list.filter(e=>!sg(e.id,S.me));
-  if(filter==='meine')list=list.filter(e=>sg(e.id,S.me)?.s==='an');
   if(filter==='pflicht')list=list.filter(e=>e.pflicht);
-  if(filter==='gruppe')list=list.filter(e=>own(e)||(mine.group!=='guggi'&&e.haes)||(mine.group!=='haes'&&e.guggi));
+  if(filter==='bus')list=list.filter(e=>e.bus);
+  if(filter==='gruppe')list=list.filter(e=>own(e)||(m.group!=='guggi'&&e.haes)||(m.group!=='haes'&&e.guggi));
   const open=S.events.filter(e=>!sg(e.id,S.me)).length;
-  const chips=[['alle','Alle'],['offen','Noch offen ('+open+')'],['meine','Meine Zusagen'],['pflicht','Pflicht'],['gruppe','Für '+GROUPS[mine.group]]].map(([k,l])=>`<button class="chip" data-f="${k}" aria-pressed="${filter===k}">${esc(l)}</button>`).join('');
-  const body=weeks(list).map(([k,evs])=>`<div class="wk"><h2>${wkTitle(k)}</h2><span>${evs.length} Termin${evs.length>1?'e':''}</span></div>`+evs.map(evCard).join('')).join('');
-  const of=myOffers();const banner=of.length?`<button class="banner" data-bell="1"><b>Ein Busplatz ist für dich frei geworden</b>${of.map(e=>esc(e.title)).join(', ')}. Jetzt annehmen oder freigeben.</button>`:'';
-  return `${banner}${QUESTIONS}<p class="demo">Termine aus dem Veranstaltungskalender 2027. Mitglieder und Zusagen sind Beispiele und werden nur in diesem Browser gespeichert.</p><div class="tabs">${chips}</div>${body||'<p class="empty">Keine Termine in dieser Ansicht.</p>'}`;
+  const chips=[['alle','Alle Termine'],['offen','Noch offen ('+open+')'],['bus','Mit Bus'],['pflicht','Pflicht'],['gruppe','Für '+GROUPS[m.group]]].map(([k,l])=>`<button class="chip" data-f="${k}" aria-pressed="${filter===k}">${esc(l)}</button>`).join('');
+  const of=myOffers();
+  const banner=of.length?`<button class="banner" data-offer="${of[0].id}">${I.bus}<span style="flex:1"><b>Ein Busplatz ist für dich frei!</b>${esc(of[0].title)} · Jetzt annehmen oder freigeben</span>${I.chev}</button>`:'';
+  return `${header()}<div class="pad">${banner}<div class="chips" role="group" aria-label="Termine filtern">${chips}</div>${weekBlocks(list)||'<p class="empty">Keine Termine in dieser Ansicht.</p>'}
+  <p class="demo">Termine aus dem Veranstaltungskalender 2027. Mitglieder und Zusagen sind Beispiele und werden nur in diesem Browser gespeichert.</p></div>`;
 }
-function busPlan(e){
-  const ups=HIN.map(()=>0),downs=RUECK.map(()=>0);
-  S.members.forEach(m=>{const x=sg(e.id,m.id);if(x?.s!=='an')return;if(x.hin!==''&&x.hin!=null)ups[x.hin]++;if(x.rueck!==''&&x.rueck!=null)downs[x.rueck]++});
-  return `<table class="busplan"><thead><tr><th>Hinfahrt Einstieg</th><th class="n">Pers.</th></tr></thead><tbody>${HIN.map((n,i)=>`<tr><td>${i+1} · ${esc(n)}</td><td class="n">${ups[i]}</td></tr>`).join('')}</tbody></table>
-  <table class="busplan" style="margin-top:8px"><thead><tr><th>Rückfahrt Ausstieg</th><th class="n">Pers.</th></tr></thead><tbody>${RUECK.map((n,i)=>`<tr><td>${i+1} · ${esc(n)}</td><td class="n">${downs[i]}</td></tr>`).join('')}</tbody></table>`;
+function renderMeine(){
+  const mine=S.events.filter(e=>{const x=sg(e.id,S.me);return x&&x.s!=='ab'});
+  const abs=S.events.filter(e=>sg(e.id,S.me)?.s==='ab');
+  const seats=mine.filter(e=>onBus(sg(e.id,S.me))).length;
+  return `${header()}<div class="pad"><div class="wk"><h2>Meine Fahrten</h2><span>${plural(mine.length,'Zusage','Zusagen')} · ${seats} mit Bus</span></div>
+  ${mine.length?mine.map(evCard).join(''):'<p class="empty">Du hast dich noch nirgends angemeldet.<br><button class="link" data-v="termine">Zu den Terminen</button></p>'}
+  ${abs.length?`<div class="wk"><h2>Abgesagt</h2><span>${abs.length}</span></div>${abs.map(evCard).join('')}`:''}</div>`;
 }
-function renderUebersicht(){
-  if(!isResp())return '<p class="empty">Die Übersicht sehen nur Verantwortliche.</p>';
-  return weeks(S.events).map(([k,evs])=>`<div class="wk"><h2>${wkTitle(k)}</h2></div>`+evs.map(e=>{const tl=tally(e),d=pd(e.date);return `<div class="panel"><h3 style="font-size:22px">${DAYS[d.getDay()]} ${d.getDate()}. ${MON[d.getMonth()]} · ${esc(e.title)}</h3><div class="tags">${tags(e)}</div>
-  <div class="nums"><div><b>${tl.an}</b><span>dabei</span></div><div><b>${e.bus?used(e)+'/'+e.seats:(e.kids?tl.kids:'–')}</b><span>${e.bus?'Plätze belegt':'Kinder'}</span></div><div><b>${tl.open}</b><span>ohne Antwort</span></div></div>
-  <button class="btn sec" data-list="${e.id}">Teilnehmerliste${e.bus?' und Bus':''}</button> <button class="btn sec" data-edit="${e.id}">Bearbeiten</button></div>`}).join('')).join('');
+function renderProfil(){const m=me();
+  return `${header()}<div class="pad"><div class="card" style="display:flex;gap:14px;align-items:center"><div class="avatar" style="width:60px;height:60px;font-size:20px;display:grid;place-items:center">${esc(initials(m.name))}</div>
+  <div style="flex:1"><h2>${esc(m.name)}</h2><div class="small muted">${esc(m.email)}</div><div class="tags"><span class="tag">${GROUPS[m.group]}</span>${m.role==='verantwortlich'?'<span class="tag warn">Verantwortlich</span>':''}</div></div></div>
+  <div class="card"><h2>Benachrichtigungen</h2><p class="small" style="margin:6px 0 0">Wird ein Busplatz für dich frei, bekommst du eine E-Mail und, wenn du es erlaubst, eine Handy-Mitteilung. Die Mitteilung enthält keine persönlichen Daten.</p>
+  <label class="chk" style="margin-top:8px"><input type="checkbox" checked> E-Mail</label><label class="chk"><input type="checkbox"> Handy-Mitteilung</label></div>
+  <div class="card"><h2>Deine Daten</h2><p class="small" style="margin:6px 0 0">Gespeichert werden nur Name, E-Mail, Gruppe, Rolle und deine Anmeldungen (Bus, Haltestelle, Anzahl Kinder). Keine Werbung, kein Tracking. Anmeldedaten werden nach der Saison gelöscht.</p>
+  <div class="row" style="margin-top:12px"><button class="btn sec sm" data-legal="ds">Datenschutz</button><button class="btn sec sm" data-legal="imp">Impressum</button></div></div>
+  <div class="card"><h2>Prototyp</h2><p class="small muted" style="margin:6px 0 0">Wechsle die Person, um die App als Mitglied oder als Verantwortliche/r zu sehen.</p>
+  <div class="stack" style="margin-top:12px"><button class="btn" data-pick="1">Person wechseln</button><button class="btn sec" data-logout="1">Abmelden</button><button class="btn ghost" data-reset="1">Beispieldaten zurücksetzen</button></div></div>
+  ${QUESTIONS}</div>`;
 }
-function renderNeu(ev){
-  if(!isResp())return '<p class="empty">Termine anlegen können nur Verantwortliche.</p>';
-  const e=ev||{seats:50,title:'',date:'2027-01-09',time:'14:11',place:'',note:'',haes:true,guggi:false,bus:true,hin:'',rueck:'',maske:false,u18:'',pflicht:false,kids:false};
+function renderDone(){
+  const e=ev(done.id),x=sg(e.id,S.me),k=done.kind,h=times(e.hin),r=times(e.rueck);
+  let top,cls='',body='',btns='';
+  const evHead=`<div class="small muted" style="font-weight:600">${dateLong(e).toUpperCase()}</div><h2 style="font-size:25px">${esc(e.title)}</h2><div class="small muted">${esc(e.place)} · ${e.time?uhr(e.time):'Beginn offen'}</div>`;
+  if(k==='bus'||k==='accept'||k==='change'){
+    const f=x.fahrt||0,i=Number(x.hin);
+    top=[k==='change'?'Änderung gespeichert':'Du bist dabei!',k==='accept'?'Du hast den freien Platz angenommen. Eine Bestätigung kommt auch per E-Mail.':'Dein Platz im Bus ist gesichert. Eine Bestätigung kommt auch per E-Mail.'];
+    body=`<div class="card">${evHead}<dl class="facts2"><dt>Abfahrt</dt><dd><b>${uhr(stopTime(e,f,i))}</b> · Haltestelle ${i+1}<br>${esc(HIN[i])}</dd>
+      <dt>Rückfahrt</dt><dd>${x.rueck!==''?`<b>${uhr(r[f]||r[0])}</b> · bis Haltestelle ${Number(x.rueck)+1}<br>${esc(RUECK[x.rueck])}`:'Ich fahre nicht mit zurück'}</dd>
+      <dt>Plätze</dt><dd><b>${1+(x.kids||0)}</b> · ${x.kids?'du und '+plural(x.kids,'Kind','Kinder'):'nur du'}</dd></dl></div>
+      <div class="hint">${I.info}<span>Kannst du doch nicht? Bitte rechtzeitig abmelden, dann rückt jemand von der Warteliste nach.</span></div>`;
+    btns=`<button class="btn big" data-home="1">Zurück zu den Terminen</button><button class="btn ghost" style="height:48px" data-cancel="${e.id}">Wieder abmelden</button>`;
+  }else if(k==='warte'){cls='wait';
+    top=['Du stehst auf der Warteliste',`Der Bus ist voll. Du bist auf Platz ${waitPos(e,S.me)}.`];
+    body=`<div class="card">${evHead}<dl class="facts2"><dt>Einstieg</dt><dd>Haltestelle ${Number(x.hin)+1} · ${esc(HIN[x.hin])}</dd><dt>Plätze</dt><dd><b>${1+(x.kids||0)}</b> · ${x.kids?'du und '+plural(x.kids,'Kind','Kinder'):'nur du'}</dd></dl></div>
+      <div class="hint">${I.info}<span>Wird ein Platz frei, bekommst du eine E-Mail und eine Handy-Mitteilung. Dann hast du 24 Stunden Zeit, ihn anzunehmen oder freizugeben.</span></div>`;
+    btns=`<button class="btn big" data-home="1">Zurück zu den Terminen</button><button class="btn ghost" style="height:48px" data-cancel="${e.id}">Von der Warteliste nehmen</button>`;
+  }else if(k==='ohne'){
+    top=['Du bist dabei!',e.bus?'Du kommst ohne Bus, mit eigener Anreise.':'Deine Zusage ist gespeichert.'];
+    body=`<div class="card">${evHead}${x.kids?`<p style="margin:10px 0 0"><b>${plural(x.kids,'Kind','Kinder')}</b> mit angemeldet</p>`:''}</div>`;
+    btns=`<button class="btn big" data-home="1">Zurück zu den Terminen</button>`;
+  }else{cls='neutral';
+    const t={ab:['Absage gespeichert','Schade! Danke, dass du Bescheid gibst.'],frei:['Abmeldung erfolgreich','Dein Platz ist wieder frei und geht an die Warteliste.'],decline:['Platz freigegeben','Der Platz geht an die nächste Person auf der Warteliste.']};
+    top=t[k]||t.ab;body=`<div class="card">${evHead}</div>`;btns=`<button class="btn big" data-home="1">Zurück zu den Terminen</button>`;
+  }
+  const icon=cls==='neutral'?I.check('#fff',44):cls==='wait'?I.clock('#cdd600',44):I.check('#0d3f2a',44);
+  return `<div style="min-height:100vh;min-height:100dvh;display:flex;flex-direction:column"><div class="done-top ${cls}"><div class="ring">${icon}</div><h1>${top[0]}</h1><p>${top[1]}</p></div>
+  <div class="blatz" style="background-color:var(--creme)"></div><div style="padding:6px 16px 0;flex:1">${body}</div><div class="stack" style="padding:16px 16px 30px">${btns}</div></div>`;
+}
+function renderOffer(){
+  const e=ev(offerId),x=sg(e.id,S.me);
+  if(x?.s!=='angebot'){offerId=null;view='termine';return renderTermine()}
+  const left=Math.max(0,untilDate(x)-Date.now()),hh=Math.floor(left/36e5),mm=Math.floor(left%36e5/6e4);
+  const f=x.fahrt||0,i=Number(x.hin);
+  return `<header class="top"><button class="iconbtn" data-home="1" aria-label="Zurück">${I.back}</button><img class="crest" src="${LOGO}" alt=""><div class="tt"><h1>Fasnacht 2027</h1></div></header><div class="blatz"></div>
+  <div class="pad" style="padding-bottom:30px"><div class="push"><img src="${LOGO}" alt=""><div><b>Narrengilde · jetzt</b><br>Für dich ist ein Busplatz frei geworden.</div></div>
+  <div style="padding-top:20px"><div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:#8a5a00">Warteliste · Platz 1</div><h2 style="font-size:34px;margin-top:4px">Ein Platz ist frei!</h2>
+  <p style="margin:6px 0 0;color:#3b4a41">Jemand hat sich abgemeldet. Du stehst ganz vorne auf der Warteliste und kannst den Platz jetzt übernehmen.</p></div>
+  <article class="card" style="margin-top:16px"><div class="small muted" style="font-weight:600">${dateLong(e).toUpperCase()} · ${e.time?uhr(e.time).toUpperCase():''}</div><h3 style="font-size:23px">${esc(e.title)}</h3>
+  <div class="small muted">${esc(e.place)} · Abfahrt ${uhr(stopTime(e,f,i))} ab ${esc(HIN[i])}</div>
+  <div class="clock">${I.clock('#8a5a00',26)}<div>Reserviert für dich noch<b>${hh} Std. ${mm} Min.</b></div></div></article>
+  <div class="stack" style="margin-top:20px"><button class="btn big" data-accept="${e.id}">Platz annehmen</button><button class="btn sec" style="height:48px" data-decline="${e.id}">Platz freigeben</button>
+  <p class="small muted" style="text-align:center;margin:0">Ohne Antwort geht der Platz am ${fmtUntil(x)} an die nächste Person.</p></div></div>`;
+}
+// Verwaltung
+function renderVerw(){
+  if(!isResp()){view='termine';return renderTermine()}
+  if(adm)return renderAdm();
+  const seg=`<div class="seg light" style="margin-top:14px">${[['termine','Termine'],['neu',editing?'Bearbeiten':'Neuer Termin'],['mitglieder','Mitglieder']].map(([k,l])=>`<button data-vt="${k}" aria-pressed="${vtab===k}">${l}</button>`).join('')}</div>`;
+  let body;
+  if(vtab==='neu')body=renderForm(editing&&ev(editing));
+  else if(vtab==='mitglieder')body=renderMitglieder();
+  else body=weeks(S.events).map(([k,evs])=>{const n=weekNo(k);return `<div class="wk"><h2>${n?n+'. Wochenende':'Dezember'}</h2><span>${rangeTxt(evs)}</span></div>`+evs.map(e=>{const t=tally(e);
+    return `<button class="arow" data-adm="${e.id}">${dateBox(e)}<div class="bd"><h3>${esc(e.title)}</h3><div class="small muted">${e.bus?`Bus ${used(e)}/${e.seats}`:'Kein Bus'} · ${t.an} dabei${t.wait?' · '+t.wait+' Warteliste':''} · ${t.open} offen</div></div>${I.chev}</button>`}).join('')}).join('');
+  return `${header()}<div class="pad"><div class="wk"><h2>Verwaltung</h2><span>nur für Verantwortliche</span></div>${seg}${body}</div>`;
+}
+function stopCounts(e){const ups=HIN.map(()=>0),downs=RUECK.map(()=>0);let noRet=0;
+  S.members.forEach(m=>{const x=sg(e.id,m.id);if(!onBus(x))return;const n=1+(x.kids||0);ups[x.hin]+=n;if(x.rueck!==''&&x.rueck!=null)downs[x.rueck]+=n;else noRet+=n});return{ups,downs,noRet}}
+function renderAdm(){
+  const e=ev(adm);if(!e){adm=null;return renderVerw()}
+  const t=tally(e),d=pd(e.date),h=times(e.hin),r=times(e.rueck);
+  const tiles=`<div class="tiles"><div class="t-bus"><b>${e.bus?used(e)+'/'+e.seats:t.an}</b><span>${e.bus?'Bus':'dabei'}</span></div><div class="t-wait"><b>${t.wait+t.offer}</b><span>Warteliste</span></div><div><b>${e.bus?t.ohne:t.kids}</b><span>${e.bus?'ohne Bus':'Kinder'}</span></div><div><b>${t.open}</b><span>offen</span></div></div>`;
+  const tabs=`<div class="seg light" style="margin-top:14px">${[['bus','Busplan'],['teil','Teilnehmer'],['abs','Absagen']].map(([k,l])=>`<button data-at="${k}" aria-pressed="${atab===k}">${l}</button>`).join('')}</div>`;
+  let body='';
+  if(atab==='bus'){
+    if(!e.bus)body='<div class="card"><p style="margin:0">Für diesen Termin fährt kein Bus. Treffpunkt vor Ort.</p></div>';
+    else{const c=stopCounts(e);
+      body=h.map((hv,f)=>`<section class="card"><h2 style="font-size:20px">Hinfahrt${h.length>1?' '+(f+1):''} · Abfahrt ${uhr(hv)}</h2><table>${HIN.map((n,i)=>{const cnt=S.members.filter(m=>{const x=sg(e.id,m.id);return onBus(x)&&Number(x.hin)===i&&(x.fahrt||0)===f}).reduce((s,m)=>s+1+(sg(e.id,m.id).kids||0),0);return `<tr><td>${i+1} · ${esc(n)} <small>${dot(addMin(hv,HIN_OFF[i]))}</small></td><td class="n">${cnt}</td></tr>`}).join('')}</table></section>`).join('')
+      +`<section class="card" style="margin-top:10px"><h2 style="font-size:20px">Rückfahrt · ${r.length?r.map(uhr).join(' / '):'offen'}</h2><table>${RUECK.map((n,i)=>`<tr><td>${i+1} · ${esc(n)}</td><td class="n">${c.downs[i]}</td></tr>`).join('')}</table>${c.noRet?`<div class="small muted" style="margin-top:4px">${plural(c.noRet,'Person','Personen')} ohne Rückfahrt</div>`:''}</section>`;}
+  }else if(atab==='teil'){
+    const ins=S.members.filter(m=>sg(e.id,m.id)?.s==='an');
+    body=`<section class="card"><table><tr><th>${plural(ins.length,'Person','Personen')} dabei</th><th class="n">${e.bus?'Bus':''}</th></tr>${ins.map(m=>{const x=sg(e.id,m.id);return `<tr><td>${esc(m.name)}${x.kids?` <small>+${plural(x.kids,'Kind','Kinder')}</small>`:''}<br><small>${GROUPS[m.group]}</small></td><td class="n" style="font-weight:500">${e.bus?(onBus(x)?'ab '+(Number(x.hin)+1):'<small>ohne</small>'):''}</td></tr>`}).join('')||'<tr><td>Noch niemand</td><td></td></tr>'}</table></section>`;
+  }else{
+    const wl=waitList(e),off=S.members.filter(m=>sg(e.id,m.id)?.s==='angebot'),ab=S.members.filter(m=>sg(e.id,m.id)?.s==='ab'),none=S.members.filter(m=>!sg(e.id,m.id));
+    body=`<section class="card"><h2 style="font-size:20px">Warteliste</h2>${off.length?`<p class="small" style="margin:6px 0 0"><b>Platz angeboten, Antwort offen:</b> ${off.map(m=>esc(m.name)).join(', ')}</p>`:''}
+      <table>${wl.map(([m,x],i)=>`<tr><td>${i+1}. ${esc(m.name)}${x.kids?` <small>+${plural(x.kids,'Kind','Kinder')}</small>`:''}</td><td class="n">${1+(x.kids||0)}</td></tr>`).join('')||'<tr><td class="muted">Niemand auf der Warteliste</td></tr>'}</table></section>
+      <section class="card" style="margin-top:10px"><h2 style="font-size:20px">Abgesagt (${ab.length})</h2><table>${ab.map(m=>{const w=sg(e.id,m.id).why;return `<tr><td>${esc(m.name)}${w?`<br><small>${esc(w)}</small>`:''}</td></tr>`}).join('')||'<tr><td class="muted">Niemand</td></tr>'}</table></section>
+      <section class="card" style="margin-top:10px"><h2 style="font-size:20px">Noch keine Antwort (${none.length})</h2><p class="small" style="margin:6px 0 0">${none.map(m=>esc(m.name)).join(', ')||'Alle haben geantwortet.'}</p></section>`;
+  }
+  return `<header class="top dark"><button class="iconbtn" data-admback="1" aria-label="Zurück zur Verwaltung">${I.back}</button><div class="tt"><div class="eyebrow">Verwaltung</div><h1 style="font-size:24px">${DAYS[d.getDay()]} ${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}. · ${esc(e.title)}</h1></div>
+  <button class="iconbtn sq" data-edit="${e.id}" aria-label="Termin bearbeiten">${I.pen}</button></header>
+  <div class="pad">${tiles}${tabs}${body}<div class="row" style="margin-top:12px"><button class="btn" data-copy="${e.id}">${e.bus?'Liste für Busfahrer':'Liste kopieren'}</button><button class="btn sec" data-edit="${e.id}">${e.bus?'Plätze ändern':'Bearbeiten'}</button></div>
+  <p class="demo">Die Liste wird in die Zwischenablage kopiert, z. B. für WhatsApp.</p></div>`;
+}
+function renderForm(e0){
+  const e=e0||{seats:50,title:'',date:'2027-01-09',time:'14:11',place:'',note:'',haes:true,guggi:false,bus:true,hin:'',rueck:'',maske:false,u18:'',pflicht:false,kids:false};
   const cb=(id,l,v)=>`<label class="chk"><input type="checkbox" id="${id}" ${v?'checked':''}> ${l}</label>`;
-  return `<div class="panel"><h2>${ev?'Termin bearbeiten':'Neuer Termin'}</h2><form id="evForm">
-  <label for="fT">Veranstaltung</label><input id="fT" required value="${esc(e.title)}" placeholder="z. B. Zunftabend">
-  <div class="grid2"><div><label for="fD">Datum</label><input id="fD" type="date" required value="${esc(e.date)}"></div><div><label for="fB">Beginn</label><input id="fB" type="time" value="${esc(e.time)}"></div></div>
-  <label for="fP">Wo</label><input id="fP" value="${esc(e.place)}" placeholder="Gastgeber oder Halle">
-  <div class="grid2"><div><label for="fH">Bus Hinfahrt</label><input id="fH" value="${esc(e.hin.replace('|',' & '))}" placeholder="z. B. 10:15 & 11:00"></div><div><label for="fR">Bus Rückfahrt</label><input id="fR" value="${esc(e.rueck.replace('|',' & '))}" placeholder="z. B. 17:30 & 23:00"></div></div>
-  <label for="fS">Plätze im Bus</label><input id="fS" type="number" min="0" inputmode="numeric" value="${esc(e.seats||50)}">
-  ${cb('cHaes','Häs',e.haes)}${cb('cGuggi','Guggis',e.guggi)}${cb('cBus','Bus fährt',e.bus)}${cb('cMaske','Maske mitbringen',e.maske)}${cb('cPfl','Pflichttermin',e.pflicht)}${cb('fK','Kinder können mit angemeldet werden',e.kids)}
-  <label for="fU">U18</label><select id="fU">${[['','keine Angabe'],['X','nur mit Erziehungsberechtigten'],['(X)','eingeschränkt'],['n.O.','noch offen']].map(([v,l])=>`<option value="${v}" ${e.u18===v?'selected':''}>${l}</option>`).join('')}</select>
-  <label for="fN">Anmerkung</label><input id="fN" value="${esc(e.note)}" placeholder="z. B. Pendelverkehr">
-  <button class="btn" type="submit">${ev?'Speichern':'Termin anlegen'}</button>${ev?` <button class="btn sec" type="button" data-del="${e.id}">Löschen</button>`:''}</form></div>
-  <div class="panel"><h2>Demo zurücksetzen</h2><p class="demo">Stellt die Beispieldaten wieder her.</p><button class="btn sec" id="reset">Zurücksetzen</button></div>`;
+  return `<div class="card"><h2>${e0?'Termin bearbeiten':'Neuer Termin'}</h2><form id="evForm">
+  <label class="l" for="fT">Veranstaltung</label><input class="inp" id="fT" required value="${esc(e.title)}" placeholder="z. B. Zunftabend">
+  <div class="grid2"><div><label class="l" for="fD">Datum</label><input class="inp" id="fD" type="date" required value="${esc(e.date)}"></div><div><label class="l" for="fB">Beginn</label><input class="inp" id="fB" type="time" value="${esc(e.time)}"></div></div>
+  <label class="l" for="fP">Wo</label><input class="inp" id="fP" value="${esc(e.place)}" placeholder="Gastgeber oder Halle">
+  <div class="grid2"><div><label class="l" for="fH">Bus Hinfahrt</label><input class="inp" id="fH" value="${esc(e.hin.replace('|',' & '))}" placeholder="z. B. 10:15 & 11:00"></div><div><label class="l" for="fR">Bus Rückfahrt</label><input class="inp" id="fR" value="${esc(e.rueck.replace('|',' & '))}" placeholder="z. B. 17:30 & 23:00"></div></div>
+  <label class="l" for="fS">Plätze im Bus</label><input class="inp" id="fS" type="number" min="0" inputmode="numeric" value="${esc(e.seats||50)}">
+  <div style="margin-top:10px">${cb('cBus','Bus fährt',e.bus)}${cb('cHaes','Häs',e.haes)}${cb('cGuggi','Guggis',e.guggi)}${cb('cMaske','Maske mitbringen',e.maske)}${cb('cPfl','Pflichttermin',e.pflicht)}${cb('fK','Kinder können mit angemeldet werden',e.kids)}</div>
+  <label class="l" for="fU">U18</label><select class="inp" id="fU">${[['','keine Angabe'],['X','nur mit Erziehungsberechtigten'],['(X)','eingeschränkt'],['n.O.','noch offen']].map(([v,l])=>`<option value="${v}" ${e.u18===v?'selected':''}>${l}</option>`).join('')}</select>
+  <label class="l" for="fN">Anmerkung</label><input class="inp" id="fN" value="${esc(e.note)}" placeholder="z. B. Pendelverkehr">
+  <div class="row" style="margin-top:18px"><button class="btn" type="submit">${e0?'Speichern':'Termin anlegen'}</button>${e0?`<button class="btn ghost" type="button" data-del="${e.id}">Löschen</button>`:''}</div></form></div>`;
 }
-let msearch='';
 function renderMitglieder(){
-  if(!isResp())return '<p class="empty">Nur für Verantwortliche.</p>';
   const q=msearch.toLowerCase(),list=S.members.filter(m=>!q||m.name.toLowerCase().includes(q)||(m.email||'').toLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name));
   const nR=S.members.filter(m=>m.role==='verantwortlich').length;
-  return `<div class="panel"><h2>Mitglieder einladen</h2><form id="mForm"><div class="grid2"><div><label for="mN">Name</label><input id="mN" required autocomplete="off"></div><div><label for="mE">E-Mail</label><input id="mE" type="email" required autocomplete="off"></div></div>
-  <div class="grid2"><div><label for="mG">Gruppe</label><select id="mG">${Object.entries(GROUPS).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></div><div><label for="mR">Rolle</label><select id="mR"><option value="mitglied">Mitglied</option><option value="verantwortlich">Verantwortlich</option></select></div></div>
-  <button class="btn" type="submit">Einladung per E-Mail senden</button></form><p class="demo" style="margin-top:10px">Das Mitglied bekommt eine E-Mail mit Anmelde-Link. Ein Passwort braucht es nicht.</p></div>
-  <div class="panel"><h2>${S.members.length} Mitglieder</h2><p class="demo">${nR} Verantwortliche · ${S.members.filter(m=>m.status==='eingeladen').length} Einladung offen</p>
-  <label for="mS">Suchen</label><input id="mS" value="${esc(msearch)}" placeholder="Name oder E-Mail">
-  <div class="mlist">${list.map(m=>`<div class="mrow"><div><b>${esc(m.name)}</b>${m.status==='eingeladen'?' <span class="tag">eingeladen</span>':''}<br><small>${esc(m.email||'')}</small></div>
-  <select data-mg="${m.id}" aria-label="Gruppe von ${esc(m.name)}">${Object.entries(GROUPS).map(([k,l])=>`<option value="${k}" ${m.group===k?'selected':''}>${l}</option>`).join('')}</select>
-  <select data-mr="${m.id}" aria-label="Rolle von ${esc(m.name)}"><option value="mitglied" ${m.role==='mitglied'?'selected':''}>Mitglied</option><option value="verantwortlich" ${m.role==='verantwortlich'?'selected':''}>Verantwortlich</option></select>
-  <button class="link" data-mdel="${m.id}" ${m.id===S.me?'disabled':''}>Entfernen</button></div>`).join('')||'<p class="empty">Niemand gefunden.</p>'}</div></div>`;
+  return `<div class="card"><h2>Mitglied einladen</h2><form id="mForm"><label class="l" for="mN">Name</label><input class="inp" id="mN" required autocomplete="off"><label class="l" for="mE">E-Mail</label><input class="inp" id="mE" type="email" required autocomplete="off">
+  <div class="grid2"><div><label class="l" for="mG">Gruppe</label><select class="inp" id="mG">${Object.entries(GROUPS).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></div><div><label class="l" for="mR">Rolle</label><select class="inp" id="mR"><option value="mitglied">Mitglied</option><option value="verantwortlich">Verantwortlich</option></select></div></div>
+  <button class="btn big" type="submit" style="margin-top:16px">${I.mail}Einladung per E-Mail senden</button></form><p class="demo">Das Mitglied bekommt eine E-Mail mit Anmelde-Link. Ein Passwort braucht es nicht.</p></div>
+  <div class="card"><h2>${S.members.length} Mitglieder</h2><p class="small muted" style="margin:2px 0 0">${nR} Verantwortliche · ${S.members.filter(m=>m.status==='eingeladen').length} Einladung offen</p>
+  <label class="l" for="mS">Suchen</label><input class="inp" id="mS" value="${esc(msearch)}" placeholder="Name oder E-Mail">
+  <div style="margin-top:6px">${list.map(m=>`<div class="mrow"><div><b>${esc(m.name)}</b>${m.status==='eingeladen'?' <span class="tag warn">eingeladen</span>':''}<br><small>${esc(m.email||'')}</small></div>
+  <select class="inp" data-mg="${m.id}" aria-label="Gruppe von ${esc(m.name)}">${Object.entries(GROUPS).map(([k,l])=>`<option value="${k}" ${m.group===k?'selected':''}>${l}</option>`).join('')}</select>
+  <select class="inp" data-mr="${m.id}" aria-label="Rolle von ${esc(m.name)}"><option value="mitglied" ${m.role==='mitglied'?'selected':''}>Mitglied</option><option value="verantwortlich" ${m.role==='verantwortlich'?'selected':''}>Verantwortlich</option></select>
+  ${m.id===S.me?'':`<button class="link" data-mdel="${m.id}">Entfernen</button>`}</div>`).join('')||'<p class="empty">Niemand gefunden.</p>'}</div></div>`;
 }
+
 function render(){
   expire();
   const m=me();
-  $('whoBtn').textContent=m?m.name.split(' ')[0]:'Anmelden';
-  const no=m?myOffers().length:0;$('bell').hidden=!m;$('bell').innerHTML=`<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/></svg>${no?`<i>${no}</i>`:''}`;$('bell').setAttribute('aria-label',no?no+' neue Benachrichtigung':'Benachrichtigungen');
-  if(!m){$('app').innerHTML=`<div class="panel"><h2>Willkommen</h2><p>In der echten App meldest du dich einmal mit deiner E-Mail-Adresse an und bekommst einen Anmelde-Link. Hier im Prototyp wählst du einfach eine Person aus.</p><button class="btn" id="pick">Person auswählen</button><p class="demo" style="margin-top:14px">Die App speichert nur, was für die Busplanung nötig ist: Name, E-Mail und deine Anmeldungen. Keine Werbung, kein Tracking. Datenschutzerklärung und Impressum folgen in der echten App.</p></div>${QUESTIONS}`;$('nav').innerHTML='';return}
-  const tabs=[['termine','Termine','M4 6h16v14H4zM4 10h16M8 3v4M16 3v4']];
-  if(isResp())tabs.push(['uebersicht','Übersicht','M5 19V9M12 19V5M19 19v-7'],['neu',editing?'Bearbeiten':'Neu','M12 5v14M5 12h14'],['mitglieder','Mitglieder','M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-4-5.6']);
-  if(!tabs.some(x=>x[0]===view))view='termine';
-  $('nav').innerHTML=tabs.map(([k,l,p])=>`<button data-v="${k}" ${view===k?'aria-current="page"':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="${p}"/></svg>${l}</button>`).join('');
-  $('app').innerHTML=view==='termine'?renderTermine():view==='uebersicht'?renderUebersicht():view==='mitglieder'?renderMitglieder():renderNeu(editing&&S.events.find(e=>e.id===editing));
+  if(!m){$('app').innerHTML=renderLogin();$('nav').innerHTML='';return}
+  const full=view==='done'||view==='offer';
+  if(!isResp()&&view==='verw')view='termine';
+  $('app').innerHTML=view==='done'?renderDone():view==='offer'?renderOffer():view==='meine'?renderMeine():view==='profil'?renderProfil():view==='verw'?renderVerw():renderTermine();
+  if(full){$('nav').innerHTML='';return}
+  const tabs=[['termine','Termine',I.cal],['meine','Meine Fahrten',I.bus]];
+  if(isResp())tabs.push(['verw','Verwaltung',I.home]);
+  tabs.push(['profil','Profil',I.user]);
+  $('nav').innerHTML=tabs.map(([k,l,ic])=>`<button data-v="${k}" ${view===k?'aria-current="page"':''}>${ic}${l}</button>`).join('');
 }
-function openSheet(h){$('sheetBody').innerHTML=h;$('sheet').classList.add('on')}
-function closeSheet(){$('sheet').classList.remove('on')}
+function go(v){view=v;render();scrollTo(0,0)}
+
+// Sheets
+function openSheet(h,label){$('sheetBody').innerHTML=`<div class="grab"></div>${h}`;$('sheet').setAttribute('aria-label',label||'Dialog');$('sheet').classList.add('on');const f=$('sheetBody').querySelector('button,input,select');if(f&&!openSheet.keep)f.focus({preventScroll:true})}
+function closeSheet(){$('sheet').classList.remove('on');bk=null}
 function pickSheet(){
-  const g=r=>S.members.filter(m=>m.role===r).map(m=>`<button data-me="${m.id}"><span>${esc(m.name)} <small style="color:var(--mute)">${GROUPS[m.group]}</small></span><span class="st ${r==='verantwortlich'?'an':''}">${r==='verantwortlich'?'Verantwortlich':'Mitglied'}</span></button>`).join('');
-  openSheet(`<h2 style="font-size:26px;margin-bottom:12px">Als wer möchtest du testen?</h2><div class="ulist">${g('verantwortlich')}${g('mitglied')}</div><button class="btn sec" data-close>Schließen</button>`);
+  const g=r=>S.members.filter(m=>m.role===r).map(m=>`<button data-me="${m.id}"><span><b>${esc(m.name)}</b><br><small class="muted">${GROUPS[m.group]}</small></span><span class="pill ${r==='verantwortlich'?'resp':''}">${r==='verantwortlich'?'Verantwortlich':'Mitglied'}</span></button>`).join('');
+  openSheet(`<div class="shead"><div><h2>Als wer möchtest du testen?</h2><p class="small muted" style="margin:4px 0 12px">Verantwortliche sehen zusätzlich die Verwaltung. Anna hat gerade ein Platz-Angebot von der Warteliste, Felix hat noch nichts zugesagt.</p></div><button class="x" data-close aria-label="Schließen">${I.x()}</button></div><div class="ulist">${g('verantwortlich')}${g('mitglied')}</div>`,'Person wählen');
 }
+function legalSheet(k){openSheet(`<div class="shead"><div><h2>${k==='ds'?'Datenschutz':'Impressum'}</h2></div><button class="x" data-close aria-label="Schließen">${I.x()}</button></div>
+  <p>${k==='ds'?'Die App speichert nur, was für die Busplanung nötig ist: Name, E-Mail, Gruppe, Rolle und deine Anmeldungen. Keine Werbung, kein Tracking, Schriften und Bilder liegen bei der App selbst. Die vollständige Datenschutzerklärung folgt in der echten App.':'Narrengilde Oberried 1949 e.V. Das vollständige Impressum folgt in der echten App.'}</p>`,k==='ds'?'Datenschutz':'Impressum')}
 function listSheet(id){
-  const e=S.events.find(x=>x.id===id),tl=tally(e),d=pd(e.date);
-  const ins=S.members.filter(m=>sg(id,m.id)?.s==='an'),wl=S.members.filter(m=>sg(id,m.id)?.s==='warte'),offd=S.members.filter(m=>sg(id,m.id)?.s==='angebot');
-  const busTxt=x=>e.bus?(x.hin!==''&&x.hin!=null?'Bus ab '+(Number(x.hin)+1):'ohne Bus'):'';
-  const rows=ins.map(m=>{const x=sg(id,m.id);return `<tr><td>${esc(m.name)}<br><small style="color:var(--mute)">${GROUPS[m.group]}</small></td><td class="n">${[e.kids&&x.kids?x.kids+(x.kids>1?' Kinder':' Kind'):'',busTxt(x)].filter(Boolean).join('<br>')}</td></tr>`}).join('');
-  const offs=S.members.filter(m=>sg(id,m.id)?.s==='ab').map(m=>esc(m.name)+(e.pflicht&&sg(id,m.id).why?' ('+esc(sg(id,m.id).why)+')':'')).join(', ');
-  const none=S.members.filter(m=>!sg(id,m.id)).map(m=>esc(m.name)).join(', ');
-  const txt=`${e.title}, ${DAYL[d.getDay()]} ${d.getDate()}. ${MON[d.getMonth()]}\nDabei: ${tl.an}${e.kids?' + '+tl.kids+' Kinder':''}\n`+ins.map(m=>{const x=sg(id,m.id);return '- '+m.name+(e.kids&&x.kids?' (+'+x.kids+' Kinder)':'')+(e.bus?', '+busTxt(x):'')}).join('\n');
-  openSheet(`<h2 style="font-size:26px">${esc(e.title)}</h2><p class="demo">${DAYL[d.getDay()]}, ${d.getDate()}. ${MON[d.getMonth()]} · ${e.time?'Beginn '+t(e.time):'Beginn offen'}</p>
-  <div class="nums"><div><b>${tl.an}</b><span>dabei</span></div><div><b>${e.bus?used(e)+'/'+e.seats:(e.kids?tl.kids:'–')}</b><span>${e.bus?'Plätze belegt':'Kinder'}</span></div><div><b>${tl.ab}</b><span>abgesagt</span></div></div>
-  ${isResp()?`<table><thead><tr><th>Dabei</th><th class="n"></th></tr></thead><tbody>${rows||'<tr><td>Noch niemand</td><td></td></tr>'}</tbody></table>`:'<p class="demo">Aus Datenschutzgründen sehen nur Verantwortliche die Namen. Du siehst die Anzahl.</p>'}
-  ${isResp()?`${e.bus?'<h3 style="font-size:20px;margin:16px 0 4px">Busplanung</h3>'+busPlan(e):''}${offd.length?'<p style="font-size:14px"><b>Platz angeboten, Antwort offen:</b> '+offd.map(m=>esc(m.name)).join(', ')+'</p>':''}${wl.length?'<p style="font-size:14px"><b>Warteliste:</b> '+wl.map(m=>esc(m.name)).join(', ')+'</p>':''}<p style="font-size:14px"><b>Abgesagt:</b> ${offs||'niemand'}</p><p style="font-size:14px"><b>Noch keine Antwort:</b> ${none||'alle haben geantwortet'}</p><button class="btn" id="copy">Liste kopieren (z. B. für WhatsApp)</button> `:''}<button class="btn sec" data-close>Schließen</button>`);
-  const c=$('copy');if(c)c.onclick=()=>navigator.clipboard.writeText(txt).then(()=>toast('Liste kopiert')).catch(()=>toast('Kopieren nicht möglich'));
+  if(isResp()){adm=id;atab='bus';go('verw');return}
+  const e=ev(id),t=tally(e);
+  openSheet(`<div class="shead"><div><div class="small muted" style="font-weight:600">${dateLong(e).toUpperCase()}</div><h2>${esc(e.title)}</h2></div><button class="x" data-close aria-label="Schließen">${I.x()}</button></div>
+  <div class="tiles"><div class="t-bus"><b>${t.an}</b><span>dabei</span></div><div><b>${e.bus?used(e)+'/'+e.seats:t.kids}</b><span>${e.bus?'Bus':'Kinder'}</span></div><div class="t-wait"><b>${t.wait+t.offer}</b><span>Warteliste</span></div><div><b>${t.ab}</b><span>abgesagt</span></div></div>
+  <p class="small muted">Aus Datenschutzgründen sehen nur Verantwortliche die Namen. Du siehst die Anzahl.</p>`,'Zusagen');
 }
-document.addEventListener('click',ev=>{
-  const b=ev.target.closest('button');if(!b)return;const ds=b.dataset;
-  if(b.id==='whoBtn'||b.id==='pick')return pickSheet();
+function offerSheet(){const o=myOffers();
+  if(o.length===1){offerId=o[0].id;return go('offer')}
+  openSheet(`<div class="shead"><div><h2>Benachrichtigungen</h2></div><button class="x" data-close aria-label="Schließen">${I.x()}</button></div>${o.length?`<div class="ulist" style="margin-top:12px">${o.map(e=>`<button data-offer="${e.id}"><span><b>Freier Platz: ${esc(e.title)}</b><br><small class="muted">${dateLong(e)}</small></span>${I.chev}</button>`).join('')}</div>`:'<p class="empty">Keine neuen Benachrichtigungen.</p>'}`,'Benachrichtigungen');
+}
+// Busanmeldung (Bottom-Sheet)
+function openBook(id){const e=ev(id),x=sg(id,S.me)||{};
+  bk={id,mode:x.s==='ab'?'nicht':(onBus(x)||x.s==='warte'||x.s==='angebot')?'bus':x.s==='an'?'ohne':(e.bus?'bus':'ohne'),
+    hin:x.hin!==''&&x.hin!=null?Number(x.hin):0,rueck:x.s&&x.hin!==''&&x.hin!=null?(x.rueck===''?'':Number(x.rueck)):3,fahrt:x.fahrt||0,kids:x.kids||0,why:x.why||''};
+  renderBook(true)}
+function renderBook(first){
+  const e=ev(bk.id),x=sg(e.id,S.me),h=times(e.hin),r=times(e.rueck),fr=free(e,S.me),need=1+(e.kids?bk.kids:0);
+  const wait=bk.mode==='bus'&&fr<1&&!holds(x);
+  const modes=[e.bus?['bus','Mit Bus']:null,['ohne',e.bus?'Ohne Bus':'Ich komme'],['nicht','Komme nicht']].filter(Boolean);
+  let mid='';
+  if(bk.mode==='bus'){
+    if(h.length>1)mid+=`<div class="lbl">Welche Fahrt?</div><div class="seg" style="margin-top:6px">${h.map((v,i)=>`<button data-fahrt="${i}" aria-pressed="${bk.fahrt===i}">${dot(v)} bis ${dot(r[i]||r[0]||'')}</button>`).join('')}</div>`;
+    mid+=`<fieldset style="border:0;padding:0;margin:0"><legend class="lbl" style="padding:0">Hinfahrt: Einstieg</legend><div class="stops" style="margin-top:6px">${HIN.map((n,i)=>`<label class="stop"><input type="radio" name="hin" value="${i}" ${bk.hin===i?'checked':''}><span><b>${i+1}</b> · ${esc(n)}</span><em>${dot(stopTime(e,bk.fahrt,i))}</em></label>`).join('')}</div></fieldset>
+    <label class="lbl" for="bR" style="display:block">Rückfahrt: Ausstieg${r.length?' · ab '+uhr(r[bk.fahrt]||r[0]):''}</label><select class="inp" id="bR" style="margin-top:6px">${RUECK.map((n,i)=>`<option value="${i}" ${bk.rueck===i?'selected':''}>${i+1} · ${esc(n)}</option>`).join('')}<option value="" ${bk.rueck===''?'selected':''}>Ich fahre nicht mit zurück</option></select>`;
+  }
+  if(bk.mode!=='nicht'&&e.kids)mid+=`<div class="stepper"><div class="tx"><b style="font-size:14px">Kinder mitnehmen</b><div style="font-size:12.5px;color:var(--mute)">${bk.mode==='bus'?'Jedes Kind braucht einen eigenen Platz':'Anzahl Kinder, ohne Namen'}</div></div>
+    <button type="button" data-kid="-1" aria-label="Ein Kind weniger" ${bk.kids<1?'disabled':''}>−</button><b class="n" aria-live="polite">${bk.kids}</b><button type="button" class="plus" data-kid="1" aria-label="Ein Kind mehr">+</button></div>`;
+  if(bk.mode==='nicht')mid+=`<label class="lbl" for="bW" style="display:block">${e.pflicht?'Pflichttermin: Grund für die Absage':'Grund (freiwillig)'}</label><input class="inp" id="bW" style="margin-top:6px" value="${esc(bk.why)}" placeholder="z. B. krank, Arbeit">`;
+  let label,note='',dis=false;
+  if(bk.mode==='bus'){
+    if(wait){label='Auf die Warteliste';note=`Der Bus ist voll. Du kommst auf Platz ${waitList(e).length+1} der Warteliste.`}
+    else if(need>fr){label=`${plural(need,'Platz','Plätze')} verbindlich buchen`;dis=true;note=`<span class="err">Es ${fr===1?'ist':'sind'} nur noch ${plural(fr,'Platz','Plätze')} frei. Bitte weniger Kinder angeben.</span>`}
+    else{label=`${plural(need,'Platz','Plätze')} verbindlich buchen`;note=`Danach noch ${plural(fr-need,'Platz','Plätze')} frei`}
+  }else if(bk.mode==='ohne')label='Zusage speichern';else label='Absage speichern';
+  const headTxt=`${dateLong(e).toUpperCase()}${e.time?' · '+uhr(e.time).toUpperCase():''}`;
+  const keepScroll=$('sheetBody').scrollTop;
+  openSheet.keep=!first;
+  openSheet(`<div class="shead"><div><div style="font-size:13px;color:var(--mute);font-weight:600">${headTxt}</div><h2 style="margin-top:2px">${esc(e.title)}</h2><div style="font-size:14px;color:var(--mute)">${esc(e.place)}</div></div><button class="x" data-close aria-label="Schließen">${I.x()}</button></div>
+  <div class="lbl">Wie kommst du?</div><div class="seg" style="margin-top:6px">${modes.map(([k,l])=>`<button data-mode="${k}" aria-pressed="${bk.mode===k}">${l}</button>`).join('')}</div>
+  ${mid}
+  <button class="btn big ${wait?'lime':''}" data-bksave="1" style="margin-top:16px" ${dis?'disabled':''}>${label}</button>
+  ${note?`<div style="margin-top:8px;text-align:center;font-size:13px;color:var(--mute)">${note}</div>`:''}
+  ${x?`<div style="text-align:center"><button class="link" data-bkclear="1" style="color:var(--mute)">Antwort zurücknehmen</button></div>`:''}`,'Anmeldung');
+  openSheet.keep=false;
+  if(!first)$('sheetBody').scrollTop=keepScroll;
+}
+function saveBook(){
+  const e=ev(bk.id),k=e.id+'|'+S.me,old=S.signups[k],kids=e.kids?bk.kids:0,ts=old?.ts??Date.now();
+  let kind;
+  if(bk.mode==='nicht'){S.signups[k]={s:'ab',kids:0,hin:'',rueck:'',fahrt:0,why:bk.why.trim(),ts};kind='ab'}
+  else if(bk.mode==='ohne'){S.signups[k]={s:'an',kids,hin:'',rueck:'',fahrt:0,why:'',ts};kind='ohne'}
+  else{const fr=free(e,S.me),wait=fr<1&&!holds(old);
+    if(!wait&&1+kids>fr)return;
+    S.signups[k]={s:wait?'warte':'an',kids,hin:String(bk.hin),rueck:bk.rueck===''?'':String(bk.rueck),fahrt:bk.fahrt,why:'',ts:wait&&old?.s==='warte'?old.ts:wait?Date.now():ts};
+    kind=wait?'warte':onBus(old)?'change':'bus'}
+  if(e.bus)promote(e);
+  save();closeSheet();done={kind,id:e.id};go('done');
+}
+function copyList(id){
+  const e=ev(id),d=pd(e.date),ins=S.members.filter(m=>sg(id,m.id)?.s==='an');let txt=`${e.title}, ${DAYL[d.getDay()]} ${d.getDate()}. ${MON[d.getMonth()]}\n`;
+  if(e.bus){const h=times(e.hin);h.forEach((hv,f)=>{txt+=`\nHinfahrt${h.length>1?' '+(f+1):''} ${dot(hv)} Uhr\n`;HIN.forEach((n,i)=>{const p=ins.filter(m=>{const x=sg(id,m.id);return onBus(x)&&Number(x.hin)===i&&(x.fahrt||0)===f});const c=p.reduce((s,m)=>s+1+(sg(id,m.id).kids||0),0);txt+=`${i+1} · ${n} (${dot(addMin(hv,HIN_OFF[i]))}): ${c} Pers.\n`})});
+    const c=stopCounts(e);txt+=`\nRückfahrt ${times(e.rueck).map(dot).join(' / ')} Uhr\n`+RUECK.map((n,i)=>`${i+1} · ${n}: ${c.downs[i]} Pers.`).join('\n')+(c.noRet?`\nOhne Rückfahrt: ${c.noRet}`:'')}
+  else txt+=`Dabei: ${ins.length}\n`+ins.map(m=>'- '+m.name+(sg(id,m.id).kids?` (+${sg(id,m.id).kids} Kinder)`:'')).join('\n');
+  (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>toast('Liste kopiert')).catch(()=>toast('Kopieren nicht möglich'));
+}
+
+// Klicks
+document.addEventListener('click',evn=>{
+  const b=evn.target.closest('button');if(!b)return;const ds=b.dataset;
   if('close' in ds)return closeSheet();
-  if(ds.me){S.me=ds.me;view='termine';editing=null;filter='alle';save();closeSheet();render();return toast('Angemeldet als '+me().name)}
-  if(ds.v){view=ds.v;if(ds.v!=='neu')editing=null;render();return scrollTo(0,0)}
+  if(ds.pick)return pickSheet();
+  if(ds.legal)return legalSheet(ds.legal);
+  if(ds.resend){loginSent=false;return render()}
+  if(ds.me){S.me=ds.me;view='termine';filter='alle';adm=null;editing=null;vtab='termine';save();closeSheet();render();scrollTo(0,0);return toast('Angemeldet als '+me().name)}
+  if(ds.logout){S.me=null;loginSent=false;save();render();return scrollTo(0,0)}
+  if(ds.reset){const keep=S.me;S=seed();S.me=keep;save();render();return toast('Beispieldaten wiederhergestellt')}
+  if(ds.v){adm=null;return go(ds.v)}
+  if(ds.home){done=null;offerId=null;return go('termine')}
   if(ds.f){filter=ds.f;return render()}
-  if(ds.s){const k=ds.e+'|'+S.me,cur=S.signups[k],e=S.events.find(x=>x.id===ds.e);
-    if(cur?.s===ds.s)delete S.signups[k];else S.signups[k]={s:ds.s,kids:cur?.kids||0,hin:'',rueck:'',fahrt:0,why:cur?.why||'',ts:Date.now()};if(e.bus)promote(e);
-    save();render();return toast(S.signups[k]?(ds.s==='an'?'✓ Zusage gespeichert':'✓ Absage gespeichert'):'Antwort zurückgenommen')}
-  if(ds.k){const x=S.signups[ds.e+'|'+S.me];x.kids=Math.max(0,Math.min(10,(x.kids||0)+Number(ds.k)));save();return render()}
-  if(ds.list)return listSheet(ds.list);
-  if(ds.book)return bookSheet(ds.book);
-  if(ds.cancel){const e=S.events.find(x=>x.id===ds.cancel),x=sg(e.id,S.me);return openSheet(`<h2 style="font-size:26px">${x?.s==='warte'?'Von der Warteliste nehmen?':'Vom Bus abmelden?'}</h2><p>${esc(e.title)}. Dein Platz wird für andere frei.</p><button class="btn" data-really="${e.id}">Ja, abmelden</button> <button class="btn sec" data-close>Nein, doch nicht</button>`)}
   if(ds.bell)return offerSheet();
-  if(ds.mdel){const m=S.members.find(x=>x.id===ds.mdel);return openSheet(`<h2 style="font-size:26px">${esc(m.name)} entfernen?</h2><p>Das Konto und alle Anmeldungen dieses Mitglieds werden gelöscht. Freie Busplätze gehen an die Warteliste.</p><button class="btn" data-mdelok="${m.id}">Ja, entfernen</button> <button class="btn sec" data-close>Abbrechen</button>`)}
-  if(ds.mdelok){const id=ds.mdelok,n=S.members.find(x=>x.id===id).name;S.members=S.members.filter(x=>x.id!==id);Object.keys(S.signups).forEach(k=>{if(k.endsWith('|'+id))delete S.signups[k]});S.events.forEach(promote);save();render();return doneSheet(false,'Mitglied entfernt',[esc(n)+' und alle zugehörigen Daten wurden gelöscht.'])}
-  if(ds.accept){const e=S.events.find(x=>x.id===ds.accept),x=sg(e.id,S.me);x.s='an';save();render();const h=times(e.hin);return doneSheet(true,'Platz angenommen',['<b>'+esc(e.title)+'</b>','Abfahrt '+(h[x.fahrt||0]||'offen')+' Uhr ab Haltestelle '+(Number(x.hin)+1)+' · '+esc(HIN[x.hin]),'Du bist jetzt fest für den Bus angemeldet.'])}
-  if(ds.decline){const e=S.events.find(x=>x.id===ds.decline);delete S.signups[e.id+'|'+S.me];promote(e);save();render();return doneSheet(false,'Platz freigegeben',['Der Platz für „'+esc(e.title)+'“ geht an die nächste Person auf der Warteliste.'])}
-  if(ds.really){const e=S.events.find(x=>x.id===ds.really);delete S.signups[e.id+'|'+S.me];promote(e);save();render();return doneSheet(false,'Abmeldung erfolgreich',['Du bist für „'+esc(e.title)+'“ nicht mehr im Bus angemeldet.','Dein Platz ist wieder frei.'])}
-  if(ds.edit){editing=ds.edit;view='neu';render();return scrollTo(0,0)}
-  if(ds.del){S.events=S.events.filter(e=>e.id!==ds.del);editing=null;view='uebersicht';save();render();return toast('Termin gelöscht')}
-  if(b.id==='reset'){const keep=S.me;S=seed();S.me=keep;editing=null;save();render();return toast('Beispieldaten wiederhergestellt')}
+  if(ds.offer){closeSheet();offerId=ds.offer;return go('offer')}
+  if(ds.list)return listSheet(ds.list);
+  if(ds.book)return openBook(ds.book);
+  if(ds.mode){bk.mode=ds.mode;return renderBook()}
+  if(ds.fahrt){bk.fahrt=Number(ds.fahrt);return renderBook()}
+  if(ds.kid){bk.kids=Math.max(0,Math.min(8,bk.kids+Number(ds.kid)));return renderBook()}
+  if(ds.bksave)return saveBook();
+  if(ds.bkclear){const e=ev(bk.id);delete S.signups[e.id+'|'+S.me];if(e.bus)promote(e);save();closeSheet();render();return toast('Antwort zurückgenommen')}
+  if(ds.cancel){const e=ev(ds.cancel),x=sg(e.id,S.me);return openSheet(`<h2>${x?.s==='warte'?'Von der Warteliste nehmen?':'Vom Bus abmelden?'}</h2><p>${esc(e.title)}, ${dateLong(e)}. ${x?.s==='warte'?'Du verlierst deinen Platz auf der Warteliste.':'Dein Platz wird für andere frei.'}</p><div class="stack"><button class="btn big" data-really="${e.id}">Ja, abmelden</button><button class="btn sec" data-close>Nein, doch nicht</button></div>`,'Abmelden')}
+  if(ds.really){const e=ev(ds.really);delete S.signups[e.id+'|'+S.me];promote(e);save();closeSheet();done={kind:'frei',id:e.id};return go('done')}
+  if(ds.accept){const e=ev(ds.accept),x=sg(e.id,S.me);x.s='an';delete x.offerAt;save();done={kind:'accept',id:e.id};offerId=null;return go('done')}
+  if(ds.decline){const e=ev(ds.decline);delete S.signups[e.id+'|'+S.me];promote(e);save();done={kind:'decline',id:e.id};offerId=null;return go('done')}
+  if(ds.vt){vtab=ds.vt;if(ds.vt!=='neu')editing=null;return render()}
+  if(ds.adm){adm=ds.adm;atab='bus';return go('verw')}
+  if(ds.admback){adm=null;return go('verw')}
+  if(ds.at){atab=ds.at;return render()}
+  if(ds.copy)return copyList(ds.copy);
+  if(ds.edit){editing=ds.edit;adm=null;vtab='neu';return go('verw')}
+  if(ds.del){const e=ev(ds.del);return openSheet(`<h2>Termin löschen?</h2><p>„${esc(e.title)}“ und alle Anmeldungen dazu werden gelöscht.</p><div class="stack"><button class="btn big" style="background:var(--no)" data-delok="${e.id}">Ja, löschen</button><button class="btn sec" data-close>Abbrechen</button></div>`,'Termin löschen')}
+  if(ds.delok){S.events=S.events.filter(e=>e.id!==ds.delok);Object.keys(S.signups).forEach(k=>{if(k.startsWith(ds.delok+'|'))delete S.signups[k]});editing=null;vtab='termine';save();closeSheet();render();return toast('Termin gelöscht')}
+  if(ds.mdel){const m=S.members.find(x=>x.id===ds.mdel);return openSheet(`<h2>${esc(m.name)} entfernen?</h2><p>Das Konto und alle Anmeldungen dieses Mitglieds werden gelöscht. Freie Busplätze gehen an die Warteliste.</p><div class="stack"><button class="btn big" style="background:var(--no)" data-mdelok="${m.id}">Ja, entfernen</button><button class="btn sec" data-close>Abbrechen</button></div>`,'Mitglied entfernen')}
+  if(ds.mdelok){const id=ds.mdelok,n=S.members.find(x=>x.id===id).name;S.members=S.members.filter(x=>x.id!==id);Object.keys(S.signups).forEach(k=>{if(k.endsWith('|'+id))delete S.signups[k]});S.events.forEach(promote);save();closeSheet();render();return toast(n+' entfernt')}
 });
-document.addEventListener('change',ev=>{
-  const el=ev.target;
+document.addEventListener('change',evn=>{
+  const el=evn.target;
+  if(bk&&el.name==='hin'){bk.hin=Number(el.value);return}
+  if(bk&&el.id==='bR'){bk.rueck=el.value===''?'':Number(el.value);return}
   if(el.dataset.mg){S.members.find(m=>m.id===el.dataset.mg).group=el.value;save();toast('Gruppe gespeichert')}
   if(el.dataset.mr){S.members.find(m=>m.id===el.dataset.mr).role=el.value;save();toast('Rolle gespeichert');if(el.dataset.mr===S.me)render()}
-  if(el.dataset.bus){const x=S.signups[el.dataset.e+'|'+S.me];if(x){x[el.dataset.bus]=el.value;save();toast('Busangabe gespeichert')}}
-  if(el.dataset.why){const x=S.signups[el.dataset.why+'|'+S.me];if(x){x.why=el.value.trim();save();toast('Grund gespeichert')}}
   if(el.id==='fD'&&el.value&&pd(el.value).getDay()===0)$('fK').checked=true;
 });
-$('sheet').addEventListener('click',ev=>{if(ev.target.id==='sheet')closeSheet()});
-document.addEventListener('keydown',ev=>{if(ev.key==='Escape')closeSheet()});
-document.addEventListener('input',ev=>{if(ev.target.id==='mS'){msearch=ev.target.value;const pos=ev.target.selectionStart;render();const i=$('mS');i.focus();i.setSelectionRange(pos,pos)}});
-document.addEventListener('submit',ev=>{
-  if(ev.target.id==='mForm'){ev.preventDefault();const name=$('mN').value.trim(),email=$('mE').value.trim().toLowerCase();
+document.addEventListener('input',evn=>{const el=evn.target;
+  if(bk&&el.id==='bW'){bk.why=el.value;return}
+  if(el.id==='mS'){msearch=el.value;const pos=el.selectionStart;render();const i=$('mS');i.focus();i.setSelectionRange(pos,pos)}});
+$('sheet').addEventListener('click',evn=>{if(evn.target.id==='sheet')closeSheet()});
+document.addEventListener('keydown',evn=>{if(evn.key==='Escape'&&$('sheet').classList.contains('on'))closeSheet()});
+document.addEventListener('submit',evn=>{
+  const f=evn.target;evn.preventDefault();
+  if(f.id==='loginForm'){loginSent=true;return render()}
+  if(f.id==='mForm'){const name=$('mN').value.trim(),email=$('mE').value.trim().toLowerCase();
     if(S.members.some(m=>m.email===email))return toast('Diese E-Mail ist schon eingetragen');
     S.members.push({id:'m'+Date.now(),name,email,group:$('mG').value,role:$('mR').value,status:'eingeladen'});save();render();
-    return doneSheet(true,'Einladung gesendet',[esc(name)+' bekommt eine E-Mail an '+esc(email)+' mit dem Anmelde-Link.','(Im Prototyp wird keine echte E-Mail verschickt.)'])}
-  if(ev.target.id==='bookForm'){ev.preventDefault();const id=ev.target.dataset.e,e=S.events.find(x=>x.id===id),k=id+'|'+S.me,old=S.signups[k];
-    const kids=$('bK')?Number($('bK').value):0,need=1+kids,fr=free(e,S.me),hin=$('bH').value,rueck=$('bR').value,fahrt=$('bF')?Number($('bF').value):0;
-    const wait=fr<1;
-    if(!wait&&need>fr){$('bErr').textContent='Es sind nur noch '+fr+' Plätze frei. Bitte weniger Kinder angeben.';return}
-    S.signups[k]={s:wait&&!onBus(old)?'warte':'an',kids,hin,rueck,fahrt,why:'',ts:old?.ts??Date.now()};save();render();
-    const x=S.signups[k],h=times(e.hin),d=pd(e.date);
-    if(x.s==='warte')return doneSheet(false,'Du stehst auf der Warteliste',['„'+esc(e.title)+'“, Platz '+waitPos(e,S.me)+' auf der Warteliste.','Wird ein Platz frei, bekommst du eine Benachrichtigung und entscheidest, ob du ihn annimmst.']);
-    return doneSheet(true,old&&onBus(old)?'Änderung gespeichert':'Anmeldung erfolgreich',[`<b>${esc(e.title)}</b>, ${DAYL[d.getDay()]} ${d.getDate()}. ${MON[d.getMonth()]}`,`Abfahrt ${h[fahrt]||'offen'} Uhr ab Haltestelle ${Number(hin)+1} · ${esc(HIN[hin])}`,rueck!==''?`Rückfahrt bis Haltestelle ${Number(rueck)+1} · ${esc(RUECK[rueck])}`:'Ohne Rückfahrt',kids?kids+(kids>1?' Kinder':' Kind')+' mit angemeldet':'',`Dein Platz ist gesichert. Noch ${free(e)} Plätze frei.`].filter(Boolean));}
-
-  if(ev.target.id!=='evForm')return;ev.preventDefault();
+    return toast('Einladung an '+email+' gesendet (im Prototyp nicht echt)')}
+  if(f.id!=='evForm')return;
   const tm=v=>v.split(/[&|,]/).map(s=>s.trim().replace('.',':')).filter(Boolean).join('|');
   const e={title:$('fT').value.trim(),date:$('fD').value,time:$('fB').value,place:$('fP').value.trim(),seats:Number($('fS').value)||0,hin:tm($('fH').value),rueck:tm($('fR').value),haes:$('cHaes').checked,guggi:$('cGuggi').checked,bus:$('cBus').checked,maske:$('cMaske').checked,pflicht:$('cPfl').checked,kids:$('fK').checked,u18:$('fU').value,note:$('fN').value.trim()};
   if(!e.title||!e.date)return toast('Bitte Veranstaltung und Datum angeben');
-  if(editing){Object.assign(S.events.find(x=>x.id===editing),e);toast('Termin gespeichert')}else{e.id='e'+Date.now();S.events.push(e);toast('Termin angelegt')}
-  editing=null;view='termine';save();render();scrollTo(0,0);
+  if(editing){const o=ev(editing);Object.assign(o,e);if(o.bus)promote(o);toast('Termin gespeichert');adm=editing}else{e.id='e'+Date.now();S.events.push(e);toast('Termin angelegt')}
+  editing=null;vtab='termine';save();go('verw');
 });
 render();
 }
