@@ -7,7 +7,7 @@ Browser-App (HTML5, installierbar aufs Handy) für die An- und Abmeldung zu den 
 - `logo.png`: Vereinslogo
 - `fonts/`: Barlow Condensed und Inter (SIL Open Font License), lokal eingebunden statt über Google Fonts
 
-Testlink: https://heikon-code.github.io/ngo-app/
+Testlink: https://heikon-code.github.io/NGO-App/
 
 ## Geplante Technik
 - Oberfläche: eine Web-App (PWA), gehostet über GitHub Pages
