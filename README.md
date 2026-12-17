@@ -3,8 +3,11 @@
 Browser-App (HTML5, installierbar aufs Handy) für die An- und Abmeldung zu den Fasnet-Terminen.
 
 ## Stand
-- `index.html`: klickbarer Prototyp mit Beispieldaten (speichert nur im eigenen Browser)
+- `index.html`: klickbarer Prototyp im neuen Design (Login per E-Mail-Link, Termine mit Bus-Status, Busanmeldung mit Haltestellen und Kindern, Bestätigung, Wartelisten-Angebot, Verwaltung mit Busplanung). Beispieldaten, speichert nur im eigenen Browser.
 - `logo.png`: Vereinslogo
+- `fonts/`: Barlow Condensed und Inter (SIL Open Font License), lokal eingebunden statt über Google Fonts
+
+Testlink: https://heikon-code.github.io/NGO-App/
 
 ## Geplante Technik
 - Oberfläche: eine Web-App (PWA), gehostet über GitHub Pages
