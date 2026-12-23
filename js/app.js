@@ -27,6 +27,7 @@ const ERR={nicht_freigeschaltet:'Dein Zugang ist noch nicht freigeschaltet.',zu_
 function errText(e){const m=String(e?.message||e||'');for(const k in ERR)if(m.includes(k))return ERR[k];
   if(/Invalid login credentials/i.test(m))return 'E-Mail-Adresse oder Passwort stimmt nicht.';
   if(/security purposes|rate limit/i.test(m))return 'Bitte warte kurz und versuch es dann noch einmal.';
+  if(e?.code==='same_password'||/different from the old/i.test(m))return 'Das ist schon dein aktuelles Passwort. Bitte wähle ein anderes.';
   if(/Password should be|weak/i.test(m))return 'Das Passwort ist zu kurz oder zu einfach (mindestens 8 Zeichen).';
   if(/Failed to fetch|NetworkError|network/i.test(m))return 'Keine Verbindung. Bitte prüfe dein Internet.';
   return 'Das hat nicht geklappt. Bitte versuch es noch einmal.'}
@@ -538,7 +539,7 @@ document.addEventListener('submit',evn=>{
     return act(async()=>{const {error}=await sb.auth.signInWithPassword({email:em,password:pw});if(error){$('lErr').textContent=errText(error);return}view='termine';await reload();scrollTo(0,0)})}
   if(f.id==='reg1Form'){const em=$('rE').value.trim().toLowerCase();authInfo=em;
     return act(async()=>{const {error}=await sb.auth.signInWithOtp({email:em,options:{shouldCreateUser:true,emailRedirectTo:APP_URL}});if(error)throw error;authMode='reg1sent';render();scrollTo(0,0)})}
-  if(f.id==='reg2Form')return act(async()=>{const {error}=await sb.auth.updateUser({password:$('rP').value});if(error)throw error;await rpc('complete_registration',{p_name:$('rN').value.trim(),p_grp:$('rG').value});authMode='regdone';await reload();scrollTo(0,0)});
+  if(f.id==='reg2Form')return act(async()=>{const {error}=await sb.auth.updateUser({password:$('rP').value});if(error&&!(error.code==='same_password'||/different from the old/i.test(error.message)))throw error;await rpc('complete_registration',{p_name:$('rN').value.trim(),p_grp:$('rG').value});authMode='regdone';await reload();scrollTo(0,0)});
   if(f.id==='newpwForm')return act(async()=>{const {error}=await sb.auth.updateUser({password:$('nP').value});if(error)throw error;authMode=null;await reload();toast('Neues Passwort gespeichert')});
   if(f.id==='pwForm')return act(async()=>{const {error}=await sb.auth.updateUser({password:$('cP').value});if(error)throw error;$('cP').value='';toast('Passwort geändert')});
   if(f.id!=='evForm')return;
