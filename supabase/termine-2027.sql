@@ -1,0 +1,30 @@
+-- Termine Fasnacht 2027 aus dem Veranstaltungskalender (Stand 11.11.2026).
+-- Einmal im SQL Editor ausführen, nachdem schema.sql gelaufen ist.
+-- Busplätze sind mit 50 vorbelegt und lassen sich in der App unter Verwaltung ändern.
+insert into public.events (date, time, title, place, haes, guggi, bus, hin, rueck, seats, maske, u18, pflicht, kids, note) values
+  ('2027-01-07', '19:00', 'Mitgliederversammlung', 'Oberried Goldberghalle', false, false, false, '', '', 0, false, '', true, false, ''),
+  ('2027-01-08', '20:11', 'Zunftabend', 'Belchengeister & Chäsliwieber Münstertal', true, false, true, '19:15', '01:00', 50, false, 'n.O.', false, false, ''),
+  ('2027-01-09', '20:11', 'Zunftabend', 'Wurzelgeister Freiamt', true, true, true, '19:15', '00:30', 50, false, 'n.O.', false, false, ''),
+  ('2027-01-10', '13:30', 'Narrentreffen', 'Narrengesellschaft Hoorig Ettenheim', true, true, true, '11:00', '17:00', 50, true, 'X', false, true, ''),
+  ('2027-01-15', '20:00', 'Gaudiobe Schreckli', 'Schreckli Waldkirch Suggetal', true, false, true, '19:15', '01:00', 50, false, 'n.O.', false, false, ''),
+  ('2027-01-15', null, 'Protektorat', 'BNZ Freiburg, Hochdorf', false, true, true, '', '', 50, false, '', false, false, ''),
+  ('2027-01-16', '14:11', '100 Jahre Jubiläumsumzug', 'D''Rhiischnooge Neuenburg', true, true, true, '10:15|11:00', '17:30|23:00', 50, true, 'X', false, false, ''),
+  ('2027-01-17', '14:00', '100 Jahre Jubiläumsumzug', 'Fasnachtsgesellschaft Zell i.W.', true, true, true, '11:00', '17:00', 50, true, 'X', false, true, ''),
+  ('2027-01-22', '18:44', '44 Jahre Jubiläumspartynacht', 'Waldgeister Stegen', true, false, true, '19:30', '01:30', 50, false, '', false, false, ''),
+  ('2027-01-22', '19:00', 'Jubiläumsbrauchtumsabend', 'Kollnauer Feuerteufel', true, false, true, '18:00', '00:30', 50, true, '', false, false, ''),
+  ('2027-01-23', '17:33', '17. Vogteitreffen Nachtumzug', 'Waldgeister Stegen', true, true, true, '15:00', '01:00', 50, true, '(X)', true, false, ''),
+  ('2027-01-24', '14:11', 'Umzug', 'Gundelfingen', true, true, true, '10:45|12:00', '16:30|17:45', 50, true, 'X', false, true, 'Pendelverkehr'),
+  ('2027-01-29', '20:11', 'Brauchtumsabend', 'Oberried Goldberghalle', false, false, false, '', '', 0, true, 'X', false, false, ''),
+  ('2027-01-30', '20:11', 'Brauchtumsabend', 'Oberried Goldberghalle', false, false, false, '', '', 0, true, 'X', false, false, ''),
+  ('2027-02-03', '20:00', 'Mitgliederversammlung', 'Oberried Goldberghalle', false, false, false, '', '', 0, false, '', true, false, ''),
+  ('2027-02-04', '10:00', 'Schreck wecken', 'Oberried Kindergarten', false, false, false, '', '', 0, true, 'X', false, false, ''),
+  ('2027-02-04', '11:30', 'Befreiung der Grundschüler', 'Oberried Grundschule', false, false, false, '', '', 0, true, 'X', false, false, ''),
+  ('2027-02-04', '18:11', 'Schreck abholen', 'Oberried Klosterscheune', false, false, false, '', '', 0, true, 'X', true, false, ''),
+  ('2027-02-05', '20:11', 'Der Krüzstein bebt', 'Oberried Goldberghalle', false, false, false, '', '', 0, true, 'X', true, false, ''),
+  ('2027-02-06', '14:11', 'Jubiläumsumzug', 'Rot-Blau Buchenbach', true, true, true, '12:00', '19:00', 50, true, 'X', false, false, ''),
+  ('2027-02-06', '19:00', 'Schlangengetümmel', 'Schlangen Zarten', true, true, true, '', '01:00', 50, false, 'n.O.', false, false, ''),
+  ('2027-02-07', '14:11', 'Umzug & Halli Galli im Ort', 'Oberried', false, false, false, '', '', 0, true, 'X', true, true, ''),
+  ('2027-02-08', '14:11', 'Kinderball', 'Oberried Goldberghalle', false, false, false, '', '', 0, false, 'X', false, true, ''),
+  ('2027-02-08', '14:00', 'Rosenmontagsumzug', 'BNZ Freiburg', true, true, true, '14:30', '17:30', 50, true, 'X', false, false, 'Schnurren'),
+  ('2027-02-08', '20:11', 'Krüzsteinparty', 'Oberried Goldberghalle', false, false, false, '', '', 0, true, 'X', true, false, ''),
+  ('2027-02-09', '18:11', 'Verbrennung', 'Oberried Narrenbrunnen', false, false, false, '', '', 0, false, '', true, false, '');

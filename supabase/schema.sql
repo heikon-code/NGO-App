@@ -1,0 +1,527 @@
+-- ============================================================
+-- Vereins-App Narrengilde Oberried: Datenbank (Supabase)
+-- Einmal komplett im Supabase SQL Editor ausführen.
+-- Das Skript kann gefahrlos erneut ausgeführt werden: Es legt nur an,
+-- was fehlt, und ersetzt Funktionen und Regeln durch die aktuelle Fassung.
+-- ============================================================
+
+create extension if not exists pg_net;
+create extension if not exists pg_cron;
+
+-- ------------------------------------------------------------
+-- Tabellen
+-- ------------------------------------------------------------
+
+-- Einstellungen (nur für Funktionen lesbar, nicht für die App)
+create table if not exists public.settings (
+  key   text primary key,
+  value text not null default ''
+);
+insert into public.settings (key, value) values
+  ('app_url',      'https://heikon-code.github.io/NGO-App/'),
+  ('sender_email', ''),
+  ('sender_name',  'Narrengilde Oberried')
+on conflict (key) do nothing;
+
+-- Profile der Mitglieder (eines pro Konto)
+create table if not exists public.profiles (
+  id           uuid primary key references auth.users (id) on delete cascade,
+  email        text not null,
+  name         text not null default '',
+  grp          text not null default 'haes' check (grp in ('haes','guggi','beides','passiv')),
+  role         text not null default 'mitglied' check (role in ('mitglied','verantwortlich')),
+  approver     boolean not null default false,  -- bekommt E-Mails zu Registrierungen und schaltet frei
+  status       text not null default 'offen' check (status in ('offen','aktiv')),
+  consent_at   timestamptz,                     -- Zustimmung zu den Datenschutzhinweisen
+  notify_email boolean not null default true,
+  created_at   timestamptz not null default now()
+);
+
+-- Termine
+create table if not exists public.events (
+  id         bigint generated always as identity primary key,
+  date       date not null,
+  time       time,
+  title      text not null,
+  place      text not null default '',
+  haes       boolean not null default false,
+  guggi      boolean not null default false,
+  bus        boolean not null default false,
+  hin        text not null default '',   -- Abfahrtszeiten, mehrere mit | getrennt, z. B. 10:15|11:00
+  rueck      text not null default '',   -- Rückfahrtzeiten, gleiche Schreibweise
+  seats      integer not null default 0 check (seats >= 0),
+  maske      boolean not null default false,
+  u18        text not null default '' check (u18 in ('','X','(X)','n.O.')),
+  pflicht    boolean not null default false,
+  kids       boolean not null default false,
+  note       text not null default '',
+  created_at timestamptz not null default now()
+);
+create index if not exists events_date_idx on public.events (date);
+
+-- An- und Abmeldungen
+--   an      = kommt (mit Bus, wenn hin gesetzt ist, sonst eigene Anreise)
+--   ab      = kommt nicht
+--   warte   = Warteliste für den Bus (Reihenfolge nach created_at)
+--   angebot = freier Platz angeboten, 24 Stunden reserviert (offer_at)
+create table if not exists public.signups (
+  event_id   bigint not null references public.events (id) on delete cascade,
+  user_id    uuid   not null references public.profiles (id) on delete cascade,
+  status     text   not null check (status in ('an','ab','warte','angebot')),
+  kids       integer not null default 0 check (kids between 0 and 8),
+  hin        smallint check (hin between 0 and 9),     -- Haltestelle Hinfahrt (0 = Haltestelle 1)
+  rueck      smallint check (rueck between 0 and 9),   -- Haltestelle Rückfahrt, leer = fährt nicht zurück
+  fahrt      smallint not null default 0 check (fahrt between 0 and 4),
+  why        text not null default '',
+  offer_at   timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (event_id, user_id)
+);
+create index if not exists signups_user_idx on public.signups (user_id);
+
+-- ------------------------------------------------------------
+-- Hilfsfunktionen für die Zugriffsregeln
+-- ------------------------------------------------------------
+create or replace function public.me_active() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and status = 'aktiv');
+$$;
+
+create or replace function public.me_resp() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and status = 'aktiv' and role = 'verantwortlich');
+$$;
+
+create or replace function public.me_approver() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and status = 'aktiv' and approver);
+$$;
+
+-- ------------------------------------------------------------
+-- E-Mail-Versand über Brevo (EU)
+-- Der API-Schlüssel liegt verschlüsselt im Supabase Vault unter dem Namen
+-- brevo_api_key. Fehlt er oder die Absenderadresse, wird keine E-Mail verschickt.
+-- ------------------------------------------------------------
+create or replace function public.html_esc(t text) returns text
+language sql immutable set search_path = '' as $$
+  select replace(replace(replace(replace(coalesce(t,''), '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '"', '&quot;');
+$$;
+
+create or replace function public.send_mail(to_email text, subject text, body_html text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  k  text;
+  se text := (select value from public.settings where key = 'sender_email');
+  sn text := (select value from public.settings where key = 'sender_name');
+  url text := (select value from public.settings where key = 'app_url');
+begin
+  select decrypted_secret into k from vault.decrypted_secrets where name = 'brevo_api_key' limit 1;
+  if k is null or coalesce(se,'') = '' or coalesce(to_email,'') = '' then
+    return;
+  end if;
+  perform net.http_post(
+    url     := 'https://api.brevo.com/v3/smtp/email',
+    headers := jsonb_build_object('api-key', k, 'content-type', 'application/json', 'accept', 'application/json'),
+    body    := jsonb_build_object(
+      'sender',      jsonb_build_object('email', se, 'name', sn),
+      'to',          jsonb_build_array(jsonb_build_object('email', to_email)),
+      'subject',     subject,
+      'htmlContent', '<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#14231a">'
+                     || body_html
+                     || '<p style="margin-top:24px"><a href="' || public.html_esc(url) || '" style="background:#0b5e3d;color:#fff;padding:12px 18px;border-radius:10px;text-decoration:none">App öffnen</a></p>'
+                     || '<p style="color:#667;font-size:13px;margin-top:24px">Narrengilde Oberried 1949 e.V.</p></div>'
+    )
+  );
+end;
+$$;
+
+-- ------------------------------------------------------------
+-- Neues Konto: Profil anlegen. Das allererste Konto wird automatisch
+-- Admin (aktiv, verantwortlich, schaltet frei).
+-- ------------------------------------------------------------
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare first_user boolean;
+begin
+  select not exists (select 1 from public.profiles) into first_user;
+  insert into public.profiles (id, email, status, role, approver)
+  values (new.id, lower(new.email),
+          case when first_user then 'aktiv' else 'offen' end,
+          case when first_user then 'verantwortlich' else 'mitglied' end,
+          first_user)
+  on conflict (id) do nothing;
+  return new;
+end;
+$$;
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- ------------------------------------------------------------
+-- Busplätze und Warteliste
+-- ------------------------------------------------------------
+create or replace function public.seats_used(eid bigint, skip uuid default null) returns integer
+language sql stable security definer set search_path = '' as $$
+  select coalesce(sum(1 + kids), 0)::int from public.signups
+  where event_id = eid
+    and (skip is null or user_id <> skip)
+    and ((status = 'an' and hin is not null) or status = 'angebot');
+$$;
+
+-- Bietet frei gewordene Plätze der Reihe nach der Warteliste an
+create or replace function public.promote(eid bigint) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  e public.events%rowtype;
+  w record;
+  t text;
+begin
+  select * into e from public.events where id = eid;
+  if not found or not e.bus then return; end if;
+  for w in
+    select s.user_id, s.kids, p.email, p.notify_email
+    from public.signups s join public.profiles p on p.id = s.user_id
+    where s.event_id = eid and s.status = 'warte'
+    order by s.created_at
+  loop
+    if e.seats - public.seats_used(eid) >= 1 + w.kids then
+      update public.signups set status = 'angebot', offer_at = now(), updated_at = now()
+        where event_id = eid and user_id = w.user_id;
+      t := public.html_esc(e.title) || ', ' || to_char(e.date, 'DD.MM.YYYY');
+      if w.notify_email then
+        perform public.send_mail(w.email, 'Ein Busplatz ist für dich frei: ' || e.title,
+          '<h2>Ein Platz ist frei geworden!</h2><p>Für <b>' || t || '</b> ist ein Platz im Bus für dich reserviert.</p>'
+          || '<p>Bitte nimm ihn innerhalb von <b>24 Stunden</b> in der App an oder gib ihn frei. Danach geht er an die nächste Person auf der Warteliste.</p>');
+      end if;
+    end if;
+  end loop;
+end;
+$$;
+
+-- Zu- oder Absage speichern. mode: 'bus' | 'ohne' | 'nicht'
+-- Rückgabe: 'bus' | 'change' | 'warte' | 'ohne' | 'ab'
+create or replace function public.book(
+  eid bigint, mode text, p_hin int default null, p_rueck int default null,
+  p_fahrt int default 0, p_kids int default 0, p_why text default ''
+) returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  uid uuid := auth.uid();
+  e   public.events%rowtype;
+  old public.signups%rowtype;
+  had_old boolean;
+  kids int;
+  need int;
+  fr int;
+  holds_old boolean;
+  result text;
+begin
+  if not public.me_active() then raise exception 'nicht_freigeschaltet'; end if;
+  select * into e from public.events where id = eid for update;  -- sperrt den Termin, damit Plätze nicht doppelt vergeben werden
+  if not found then raise exception 'termin_unbekannt'; end if;
+  select * into old from public.signups where event_id = eid and user_id = uid;
+  had_old := found;
+  kids := case when e.kids then greatest(0, least(8, coalesce(p_kids, 0))) else 0 end;
+
+  if mode = 'nicht' then
+    insert into public.signups (event_id, user_id, status, kids, hin, rueck, fahrt, why)
+      values (eid, uid, 'ab', 0, null, null, 0, left(coalesce(p_why,''), 200))
+      on conflict (event_id, user_id) do update set status = 'ab', kids = 0, hin = null, rueck = null, fahrt = 0,
+        why = excluded.why, offer_at = null, updated_at = now();
+    result := 'ab';
+  elsif mode = 'ohne' then
+    insert into public.signups (event_id, user_id, status, kids)
+      values (eid, uid, 'an', kids)
+      on conflict (event_id, user_id) do update set status = 'an', kids = excluded.kids, hin = null, rueck = null,
+        fahrt = 0, why = '', offer_at = null, updated_at = now();
+    result := 'ohne';
+  elsif mode = 'bus' then
+    if not e.bus then raise exception 'kein_bus'; end if;
+    if p_hin is null then raise exception 'haltestelle_fehlt'; end if;
+    need := 1 + kids;
+    fr := e.seats - public.seats_used(eid, uid);
+    holds_old := had_old and ((old.status = 'an' and old.hin is not null) or old.status = 'angebot');
+    if not holds_old and fr < 1 then
+      -- Bus voll: auf die Warteliste (bestehender Wartelistenplatz bleibt erhalten)
+      insert into public.signups (event_id, user_id, status, kids, hin, rueck, fahrt, created_at)
+        values (eid, uid, 'warte', kids, p_hin, p_rueck, coalesce(p_fahrt,0), now())
+        on conflict (event_id, user_id) do update set status = 'warte', kids = excluded.kids, hin = excluded.hin,
+          rueck = excluded.rueck, fahrt = excluded.fahrt, why = '', offer_at = null, updated_at = now(),
+          created_at = case when public.signups.status = 'warte' then public.signups.created_at else now() end;
+      result := 'warte';
+    else
+      if need > fr then raise exception 'zu_wenig_plaetze'; end if;
+      insert into public.signups (event_id, user_id, status, kids, hin, rueck, fahrt)
+        values (eid, uid, 'an', kids, p_hin, p_rueck, coalesce(p_fahrt,0))
+        on conflict (event_id, user_id) do update set status = 'an', kids = excluded.kids, hin = excluded.hin,
+          rueck = excluded.rueck, fahrt = excluded.fahrt, why = '', offer_at = null, updated_at = now();
+      result := case when had_old and old.status = 'an' and old.hin is not null then 'change' else 'bus' end;
+    end if;
+  else
+    raise exception 'unbekannter_modus';
+  end if;
+
+  perform public.promote(eid);
+  return result;
+end;
+$$;
+
+-- Antwort zurücknehmen oder vom Bus / von der Warteliste abmelden
+create or replace function public.withdraw(eid bigint) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.me_active() then raise exception 'nicht_freigeschaltet'; end if;
+  perform 1 from public.events where id = eid for update;
+  delete from public.signups where event_id = eid and user_id = auth.uid();
+  perform public.promote(eid);
+end;
+$$;
+
+create or replace function public.accept_offer(eid bigint) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.me_active() then raise exception 'nicht_freigeschaltet'; end if;
+  update public.signups set status = 'an', offer_at = null, updated_at = now()
+    where event_id = eid and user_id = auth.uid() and status = 'angebot' and offer_at > now() - interval '24 hours';
+  if not found then raise exception 'angebot_abgelaufen'; end if;
+end;
+$$;
+
+create or replace function public.decline_offer(eid bigint) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.me_active() then raise exception 'nicht_freigeschaltet'; end if;
+  perform 1 from public.events where id = eid for update;
+  delete from public.signups where event_id = eid and user_id = auth.uid() and status = 'angebot';
+  perform public.promote(eid);
+end;
+$$;
+
+-- Nicht angenommene Angebote nach 24 Stunden weitergeben (läuft alle 10 Minuten)
+create or replace function public.expire_offers() returns void
+language plpgsql security definer set search_path = '' as $$
+declare eid bigint;
+begin
+  for eid in
+    delete from public.signups where status = 'angebot' and offer_at <= now() - interval '24 hours'
+    returning event_id
+  loop
+    perform public.promote(eid);
+  end loop;
+end;
+$$;
+
+-- Mehr Plätze im Bus: Warteliste sofort nachrücken lassen
+create or replace function public.events_after_update() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.bus and (new.seats > old.seats or not old.bus) then
+    perform public.promote(new.id);
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists events_seats_changed on public.events;
+create trigger events_seats_changed after update on public.events
+  for each row execute function public.events_after_update();
+
+-- Zahlen pro Termin für alle Mitglieder (ohne Namen)
+create or replace function public.event_stats()
+returns table (event_id bigint, used int, an int, ab int, warte int, angebot int, kids int, bus int, members int, my_wait_pos int)
+language sql stable security definer set search_path = '' as $$
+  with m as (select count(*)::int n from public.profiles where status = 'aktiv'),
+  w as (
+    select s.event_id, s.user_id, row_number() over (partition by s.event_id order by s.created_at)::int pos
+    from public.signups s where s.status = 'warte'
+  )
+  select e.id,
+    public.seats_used(e.id),
+    count(*) filter (where s.status = 'an')::int,
+    count(*) filter (where s.status = 'ab')::int,
+    count(*) filter (where s.status = 'warte')::int,
+    count(*) filter (where s.status = 'angebot')::int,
+    coalesce(sum(s.kids) filter (where s.status = 'an'), 0)::int,
+    count(*) filter (where s.status = 'an' and s.hin is not null)::int,
+    (select n from m),
+    (select pos from w where w.event_id = e.id and w.user_id = auth.uid())
+  from public.events e left join public.signups s on s.event_id = e.id
+  where public.me_active()
+  group by e.id;
+$$;
+
+-- ------------------------------------------------------------
+-- Registrierung, Freischaltung, Mitgliederverwaltung
+-- ------------------------------------------------------------
+
+-- Schritt 2 der Registrierung: Name, Gruppe, Zustimmung. Benachrichtigt den Admin.
+create or replace function public.complete_registration(p_name text, p_grp text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  p public.profiles%rowtype;
+  a record;
+begin
+  select * into p from public.profiles where id = auth.uid();
+  if not found then raise exception 'kein_profil'; end if;
+  if length(trim(coalesce(p_name,''))) < 2 then raise exception 'name_fehlt'; end if;
+  update public.profiles set name = left(trim(p_name), 80),
+    grp = case when p_grp in ('haes','guggi','beides','passiv') then p_grp else 'haes' end,
+    consent_at = now()
+  where id = auth.uid();
+  if p.status = 'offen' and p.name = '' then
+    for a in select email from public.profiles where status = 'aktiv' and approver loop
+      perform public.send_mail(a.email, 'Neue Registrierung: ' || left(trim(p_name), 80),
+        '<h2>Neue Registrierung</h2><p><b>' || public.html_esc(trim(p_name)) || '</b> (' || public.html_esc(p.email)
+        || ') hat sich registriert und wartet auf die Freischaltung.</p><p>Freischalten in der App unter Verwaltung, Mitglieder.</p>');
+    end loop;
+  end if;
+end;
+$$;
+
+create or replace function public.approve_member(uid uuid, p_role text default 'mitglied') returns void
+language plpgsql security definer set search_path = '' as $$
+declare p public.profiles%rowtype;
+begin
+  if not public.me_approver() then raise exception 'keine_berechtigung'; end if;
+  update public.profiles set status = 'aktiv',
+    role = case when p_role = 'verantwortlich' then 'verantwortlich' else 'mitglied' end
+  where id = uid and status = 'offen'
+  returning * into p;
+  if not found then raise exception 'nicht_gefunden'; end if;
+  perform public.send_mail(p.email, 'Dein Zugang ist freigeschaltet',
+    '<h2>Willkommen, ' || public.html_esc(p.name) || '!</h2><p>Dein Zugang zur App der Narrengilde Oberried ist freigeschaltet. Du kannst dich jetzt mit deinem Passwort oder einem Anmelde-Link anmelden.</p>');
+end;
+$$;
+
+create or replace function public.reject_member(uid uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare p public.profiles%rowtype;
+begin
+  if not public.me_approver() then raise exception 'keine_berechtigung'; end if;
+  select * into p from public.profiles where id = uid and status = 'offen';
+  if not found then raise exception 'nicht_gefunden'; end if;
+  perform public.send_mail(p.email, 'Deine Registrierung',
+    '<p>Hallo ' || public.html_esc(p.name) || ',</p><p>deine Registrierung für die App der Narrengilde Oberried wurde nicht freigeschaltet. Deine Angaben wurden gelöscht. Bei Fragen wende dich bitte an den Vorstand.</p>');
+  delete from auth.users where id = uid;
+end;
+$$;
+
+-- Gruppe, Rolle und Freischalt-Recht ändern
+create or replace function public.set_member(uid uuid, p_grp text default null, p_role text default null, p_approver boolean default null)
+returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.me_resp() then raise exception 'keine_berechtigung'; end if;
+  if p_approver is not null and not public.me_approver() then raise exception 'keine_berechtigung'; end if;
+  if uid = auth.uid() and (p_approver is not null or p_role is not null) then raise exception 'eigene_rechte'; end if;
+  update public.profiles set
+    grp = case when p_grp in ('haes','guggi','beides','passiv') then p_grp else grp end,
+    role = case when p_role in ('mitglied','verantwortlich') then p_role else role end,
+    approver = coalesce(p_approver, approver)
+  where id = uid;
+end;
+$$;
+
+-- Mitglied mit allen Daten löschen (durch Verantwortliche)
+create or replace function public.delete_member(uid uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare eid bigint;
+begin
+  if not public.me_resp() then raise exception 'keine_berechtigung'; end if;
+  if uid = auth.uid() then raise exception 'eigenes_konto'; end if;
+  delete from auth.users where id = uid;
+  for eid in select id from public.events where bus loop perform public.promote(eid); end loop;
+end;
+$$;
+
+-- Eigenes Konto löschen (Recht auf Löschung)
+create or replace function public.delete_me() returns void
+language plpgsql security definer set search_path = '' as $$
+declare eid bigint;
+begin
+  if (select approver from public.profiles where id = auth.uid())
+     and not exists (select 1 from public.profiles where approver and status = 'aktiv' and id <> auth.uid()) then
+    raise exception 'letzter_admin';
+  end if;
+  delete from auth.users where id = auth.uid();
+  for eid in select id from public.events where bus loop perform public.promote(eid); end loop;
+end;
+$$;
+
+-- Anmeldungen nach der Saison löschen (Datensparsamkeit). Aufruf durch den Admin.
+create or replace function public.clear_season(before date) returns integer
+language plpgsql security definer set search_path = '' as $$
+declare n int;
+begin
+  if not public.me_approver() then raise exception 'keine_berechtigung'; end if;
+  delete from public.signups s using public.events e where e.id = s.event_id and e.date < before;
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+
+-- ------------------------------------------------------------
+-- Zugriffsregeln (Row Level Security)
+-- ------------------------------------------------------------
+alter table public.settings enable row level security;
+alter table public.profiles enable row level security;
+alter table public.events   enable row level security;
+alter table public.signups  enable row level security;
+
+revoke all on public.settings from anon, authenticated;
+revoke all on public.profiles from anon, authenticated;
+revoke all on public.events   from anon, authenticated;
+revoke all on public.signups  from anon, authenticated;
+
+grant select on public.profiles to authenticated;
+grant update (notify_email) on public.profiles to authenticated;
+grant select, insert, update, delete on public.events to authenticated;
+grant select on public.signups to authenticated;
+
+drop policy if exists profiles_select on public.profiles;
+create policy profiles_select on public.profiles for select to authenticated
+  using (id = auth.uid() or public.me_resp() or public.me_approver());
+drop policy if exists profiles_update_own on public.profiles;
+create policy profiles_update_own on public.profiles for update to authenticated
+  using (id = auth.uid()) with check (id = auth.uid());
+
+drop policy if exists events_select on public.events;
+create policy events_select on public.events for select to authenticated using (public.me_active());
+drop policy if exists events_insert on public.events;
+create policy events_insert on public.events for insert to authenticated with check (public.me_resp());
+drop policy if exists events_update on public.events;
+create policy events_update on public.events for update to authenticated using (public.me_resp()) with check (public.me_resp());
+drop policy if exists events_delete on public.events;
+create policy events_delete on public.events for delete to authenticated using (public.me_resp());
+
+drop policy if exists signups_select on public.signups;
+create policy signups_select on public.signups for select to authenticated
+  using (user_id = auth.uid() or public.me_resp());
+
+-- Funktionen: nur angemeldete Nutzer dürfen sie aufrufen, interne gar nicht
+revoke execute on all functions in schema public from public, anon;
+grant execute on function public.book(bigint, text, int, int, int, int, text) to authenticated;
+grant execute on function public.withdraw(bigint) to authenticated;
+grant execute on function public.accept_offer(bigint) to authenticated;
+grant execute on function public.decline_offer(bigint) to authenticated;
+grant execute on function public.event_stats() to authenticated;
+grant execute on function public.complete_registration(text, text) to authenticated;
+grant execute on function public.approve_member(uuid, text) to authenticated;
+grant execute on function public.reject_member(uuid) to authenticated;
+grant execute on function public.set_member(uuid, text, text, boolean) to authenticated;
+grant execute on function public.delete_member(uuid) to authenticated;
+grant execute on function public.delete_me() to authenticated;
+grant execute on function public.clear_season(date) to authenticated;
+grant execute on function public.me_active() to authenticated;
+grant execute on function public.me_resp() to authenticated;
+grant execute on function public.me_approver() to authenticated;
+revoke execute on function public.send_mail(text, text, text) from authenticated;
+revoke execute on function public.promote(bigint) from authenticated;
+revoke execute on function public.expire_offers() from authenticated;
+revoke execute on function public.seats_used(bigint, uuid) from authenticated;
+
+-- ------------------------------------------------------------
+-- Zeitplan: abgelaufene Angebote alle 10 Minuten weitergeben
+-- ------------------------------------------------------------
+select cron.unschedule(jobid) from cron.job where jobname = 'angebote-ablaufen';
+select cron.schedule('angebote-ablaufen', '*/10 * * * *', 'select public.expire_offers()');
