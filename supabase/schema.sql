@@ -199,6 +199,33 @@ begin
 end;
 $$;
 
+-- Bestätigung per E-Mail nach einer Busbuchung
+create or replace function public.mail_booking(eid bigint, uid uuid, kind text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  e public.events%rowtype;
+  s public.signups%rowtype;
+  p public.profiles%rowtype;
+  h text;
+begin
+  select * into e from public.events where id = eid;
+  select * into s from public.signups where event_id = eid and user_id = uid;
+  select * into p from public.profiles where id = uid;
+  if not found or not p.notify_email then return; end if;
+  h := public.html_esc(e.title) || ', ' || to_char(e.date, 'DD.MM.YYYY');
+  if kind = 'warte' then
+    perform public.send_mail(p.email, 'Warteliste: ' || e.title,
+      '<h2>Du stehst auf der Warteliste</h2><p>Der Bus für <b>' || h || '</b> ist voll. Wird ein Platz frei, bekommst du eine E-Mail und hast 24 Stunden Zeit, ihn anzunehmen.</p>');
+  else
+    perform public.send_mail(p.email, 'Busplatz gebucht: ' || e.title,
+      '<h2>Dein Platz im Bus ist gesichert</h2><p><b>' || h || '</b><br>Einstieg: Haltestelle ' || (s.hin + 1)
+      || coalesce('<br>Rückfahrt bis Haltestelle ' || (s.rueck + 1), '<br>Ohne Rückfahrt')
+      || case when s.kids > 0 then '<br>Mit ' || s.kids || case when s.kids = 1 then ' Kind' else ' Kindern' end else '' end
+      || '</p><p>Kannst du doch nicht? Bitte melde dich in der App ab, dann rückt jemand von der Warteliste nach.</p>');
+  end if;
+end;
+$$;
+
 -- Zu- oder Absage speichern. mode: 'bus' | 'ohne' | 'nicht'
 -- Rückgabe: 'bus' | 'change' | 'warte' | 'ohne' | 'ab'
 create or replace function public.book(
@@ -263,6 +290,9 @@ begin
   end if;
 
   perform public.promote(eid);
+  if result in ('bus','change','warte') then
+    perform public.mail_booking(eid, uid, result);
+  end if;
   return result;
 end;
 $$;
@@ -285,6 +315,7 @@ begin
   update public.signups set status = 'an', offer_at = null, updated_at = now()
     where event_id = eid and user_id = auth.uid() and status = 'angebot' and offer_at > now() - interval '24 hours';
   if not found then raise exception 'angebot_abgelaufen'; end if;
+  perform public.mail_booking(eid, auth.uid(), 'bus');
 end;
 $$;
 
@@ -519,6 +550,7 @@ revoke execute on function public.send_mail(text, text, text) from authenticated
 revoke execute on function public.promote(bigint) from authenticated;
 revoke execute on function public.expire_offers() from authenticated;
 revoke execute on function public.seats_used(bigint, uuid) from authenticated;
+revoke execute on function public.mail_booking(bigint, uuid, text) from authenticated;
 
 -- ------------------------------------------------------------
 -- Zeitplan: abgelaufene Angebote alle 10 Minuten weitergeben

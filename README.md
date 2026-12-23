@@ -1,21 +1,21 @@
 # NGO-App: Vereins-App der Narrengilde Oberried
 
-Browser-App (HTML5, installierbar aufs Handy) für die An- und Abmeldung zu den Fasnet-Terminen.
+Browser-App (HTML5, installierbar aufs Handy) für die An- und Abmeldung zu den Fasnet-Terminen mit Busplanung.
 
-## Stand
-- `index.html`: klickbarer Prototyp im neuen Design (Login per E-Mail-Link, Termine mit Bus-Status, Busanmeldung mit Haltestellen und Kindern, Bestätigung, Wartelisten-Angebot, Verwaltung mit Busplanung). Beispieldaten, speichert nur im eigenen Browser.
-- `logo.png`: Vereinslogo
-- `fonts/`: Barlow Condensed und Inter (SIL Open Font License), lokal eingebunden statt über Google Fonts
-
-Testlink: https://heikon-code.github.io/NGO-App/
-
-## Geplante Technik
-- Oberfläche: eine Web-App (PWA), gehostet über GitHub Pages
-- Daten und Anmeldung: Supabase (Gratis-Tarif), Login per E-Mail-Link ohne Passwort
-
-## Funktionen (MVP)
-- Terminliste nach Wochen, An-/Abmeldung mit einem Klick
-- Anzahl Kinder bei Terminen, an denen Kinder mitkommen können
-- Übersicht für Verantwortliche (Zusagen, Kinder, offene Antworten, Liste kopieren)
-- Termine anlegen, bearbeiten, löschen
+## Aufbau
+- `index.html`, `css/app.css`, `js/app.js`: die App (reines HTML, CSS und JavaScript, kein Build-Schritt)
+- `js/config.js`: Supabase-Adresse und öffentlicher Schlüssel, Haltestellen, Angaben fürs Impressum
+- `js/vendor/supabase-2.120.0.js`: Supabase-Bibliothek, lokal eingebunden (keine fremden Server beim Laden)
+- `manifest.webmanifest`, `sw.js`, `icons/`: installierbar als App auf dem Startbildschirm
+- `supabase/schema.sql`: Datenbank mit Zugriffsregeln, Platzvergabe, Warteliste, Freischaltung und E-Mails
+- `supabase/termine-2027.sql`: Termine aus dem Veranstaltungskalender 2027
+- `docs/EINRICHTUNG.md`: Schritt-für-Schritt-Einrichtung (Supabase, Brevo, erste Anmeldung)
+- `prototyp/`: klickbarer Prototyp mit Beispieldaten
 - `anforderungen.md`: festgelegte Anforderungen und offene Fragen
+
+## Technik
+- Daten und Anmeldung: Supabase (Frankfurt), Anmeldung per Passwort oder E-Mail-Link
+- E-Mails: Brevo (EU)
+- Hosting: GitHub Pages, ein Wechsel (z. B. Cloudflare Pages, eigene Domain) ist ohne Codeänderung möglich
+
+Im Repository stehen keine Geheimnisse und keine Mitgliederdaten.
