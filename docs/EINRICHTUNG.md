@@ -48,6 +48,8 @@ Deshalb registrierst du dich als Erster, bevor du den Link an andere schickst:
 
 ## 4. Mitglieder einladen
 
+Damit du nicht alle einzeln freischalten musst: Unter **Verwaltung → Mitglieder → Mitgliederliste** in Excel die Spalten Vorname, Nachname und E-Mail markieren, kopieren und einfügen, dann **Liste ersetzen**. Wer sich mit einer dieser Adressen registriert, ist sofort freigeschaltet. Die Liste bitte nur dort einfügen, nicht in den Chat und nicht ins Repository.
+
 Unter **Verwaltung → Mitglieder → Link zur App kopieren** den Link z. B. per WhatsApp verschicken.
 Jede neue Registrierung kommt bei dir per E-Mail an und wird dort freigeschaltet oder abgelehnt.
 Weitere Admins: In der Mitgliederliste bei Verantwortlichen den Haken „Schaltet Registrierungen frei“ setzen.

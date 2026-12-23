@@ -17,7 +17,7 @@ const GROUPS={haes:'Hästräger',guggi:'Guggi',beides:'Häs + Guggi',passiv:'Pas
 const APP_URL=location.origin+location.pathname.replace(/index\.html$/,'');
 const sb=(CFG.supabaseUrl&&CFG.supabaseKey&&window.supabase)?window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'implicit'}}):null;
 
-let S={members:[],events:[],signups:{},pending:[],stats:{},me:null,profile:null};
+let S={members:[],events:[],signups:{},pending:[],stats:{},me:null,profile:null,mlist:null};
 let session=null,booted=false,authMode=null,authInfo='',loadErr='',busy=false;
 const save=()=>{};
 const mapEvent=r=>({id:String(r.id),date:r.date,time:(r.time||'').slice(0,5),title:r.title,place:r.place,haes:r.haes,guggi:r.guggi,bus:r.bus,hin:r.hin||'',rueck:r.rueck||'',seats:r.seats,maske:r.maske,u18:r.u18||'',pflicht:r.pflicht,kids:r.kids,note:r.note||''});
@@ -42,12 +42,14 @@ async function loadAll(){
   S.profile=pr.data;
   if(!pr.data||pr.data.status!=='aktiv'||!pr.data.name)return;
   const resp=pr.data.role==='verantwortlich',appr=pr.data.approver;
-  const [evs,sus,st,mem]=await Promise.all([
+  const [evs,sus,st,mem,ml]=await Promise.all([
     sb.from('events').select('*').order('date').order('time',{nullsFirst:true}),
     sb.from('signups').select('*'),
     sb.rpc('event_stats'),
-    (resp||appr)?sb.from('profiles').select('*').order('name'):Promise.resolve({data:[pr.data]})]);
-  for(const r of [evs,sus,st,mem])if(r.error)throw r.error;
+    (resp||appr)?sb.from('profiles').select('*').order('name'):Promise.resolve({data:[pr.data]}),
+    appr?sb.rpc('member_list_count'):Promise.resolve({data:null})]);
+  for(const r of [evs,sus,st,mem,ml])if(r.error)throw r.error;
+  S.mlist=ml.data;
   S.events=evs.data.map(mapEvent);
   S.signups={};sus.data.forEach(x=>{S.signups[x.event_id+'|'+x.user_id]=mapSignup(x)});
   S.stats={};st.data.forEach(x=>{S.stats[x.event_id]=x});
@@ -327,13 +329,30 @@ function renderForm(e0){
   <label class="l" for="fN">Anmerkung</label><input class="inp" id="fN" value="${esc(e.note)}" placeholder="z. B. Pendelverkehr">
   <div class="row" style="margin-top:18px"><button class="btn" type="submit">${e0?'Speichern':'Termin anlegen'}</button>${e0?`<button class="btn ghost" type="button" data-del="${e.id}">Löschen</button>`:''}</div></form></div>`;
 }
+// Aus Excel kopierte Zeilen (Tab, Semikolon oder Komma getrennt) in {email,first_name,last_name} umwandeln
+function parseMemberList(txt){
+  const rows=[],bad=[];
+  txt.split(/\r?\n/).forEach(line=>{
+    if(!line.trim())return;
+    const cells=line.split(line.includes('\t')?'\t':line.includes(';')?';':',').map(c=>c.trim().replace(/^"|"$/g,''));
+    const i=cells.findIndex(c=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c));
+    if(i<0){if(cells.some(c=>c.includes('@')))bad.push(line.trim());return}
+    const rest=cells.filter((c,j)=>j!==i&&c);
+    rows.push({email:cells[i].toLowerCase(),first_name:rest[0]||'',last_name:rest[1]||''});
+  });
+  return {rows,bad};
+}
 function renderMitglieder(){
   const q=msearch.toLowerCase(),list=S.members.filter(m=>!q||m.name.toLowerCase().includes(q)||(m.email||'').toLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name));
   const nR=S.members.filter(m=>m.role==='verantwortlich').length;
   const pend=S.pending.slice().sort((a,b)=>a.at-b.at).map(p=>{const h=Math.round((Date.now()-p.at)/36e5);return `<div class="preg"><div><b>${esc(p.name)}</b> <small class="muted">${GROUPS[p.group]||''}</small><br><small>${esc(p.email)}</small><br><small class="muted">registriert ${h<1?'gerade eben':h<24?'vor '+h+' Std.':'vor '+Math.round(h/24)+' Tag'+(Math.round(h/24)>1?'en':'')}</small></div>
   <div class="pact"><select class="inp" id="pr${p.id}" aria-label="Rolle für ${esc(p.name)}"><option value="mitglied">Mitglied</option><option value="verantwortlich">Verantwortlich</option></select><button class="btn" data-approve="${p.id}">Freischalten</button><button class="link" data-reject="${p.id}">Ablehnen</button></div></div>`}).join('');
   const appr=me()?.approver,names=S.members.filter(m=>m.approver).map(m=>esc(m.name)).join(', ')||'niemand';
-  return `${S.pending.length?(appr?`<div class="card pendcard"><h2>Neue Registrierungen (${S.pending.length})</h2><p class="small muted" style="margin:2px 0 8px">Über jede neue Registrierung bekommst du eine E-Mail. Erst nach dem Freischalten kann sich die Person anmelden.</p>${pend}</div>`:`<div class="card"><h2>Neue Registrierungen (${S.pending.length})</h2><p class="small muted" style="margin:2px 0 0">Freigeschaltet wird vom Admin (${names}).</p></div>`):''}<div class="card"><h2>Neue Mitglieder</h2><p class="small" style="margin:6px 0 0">Schick neuen Mitgliedern den Link zur App, z. B. per WhatsApp. Dort tippen sie auf „Jetzt registrieren“. Danach bekommt der Admin eine E-Mail und schaltet sie hier frei.</p><button class="btn big" data-copyreg="1" style="margin-top:14px">Link zur App kopieren</button></div>
+  return `${S.pending.length?(appr?`<div class="card pendcard"><h2>Neue Registrierungen (${S.pending.length})</h2><p class="small muted" style="margin:2px 0 8px">Über jede neue Registrierung bekommst du eine E-Mail. Erst nach dem Freischalten kann sich die Person anmelden.</p>${pend}</div>`:`<div class="card"><h2>Neue Registrierungen (${S.pending.length})</h2><p class="small muted" style="margin:2px 0 0">Freigeschaltet wird vom Admin (${names}).</p></div>`):''}<div class="card"><h2>Neue Mitglieder</h2><p class="small" style="margin:6px 0 0">Schick neuen Mitgliedern den Link zur App, z. B. per WhatsApp. Dort tippen sie auf „Jetzt registrieren“. ${appr?'Steht ihre E-Mail-Adresse auf der Mitgliederliste, sind sie nach der Bestätigung ihrer Adresse sofort freigeschaltet. Sonst bekommst du eine E-Mail und schaltest sie hier frei.':'Danach bekommt der Admin eine E-Mail und schaltet sie hier frei.'}</p><button class="btn big" data-copyreg="1" style="margin-top:14px">Link zur App kopieren</button></div>
+  ${appr?`<div class="card"><h2>Mitgliederliste</h2><p class="small" style="margin:6px 0 0">${S.mlist?`<b>${S.mlist} E-Mail-Adressen</b> hinterlegt.`:'Noch keine Liste hinterlegt.'} Wer sich mit einer dieser Adressen registriert, wird automatisch freigeschaltet. Die Liste sieht nur, wer Registrierungen freischaltet.</p>
+  <label class="l" for="mlT">In Excel die Spalten Vorname, Nachname und E-Mail markieren, kopieren und hier einfügen</label><textarea class="inp" id="mlT" rows="5" placeholder="Max&#9;Muster&#9;max@beispiel.de"></textarea>
+  <div class="row" style="margin-top:10px"><button class="btn" data-mlimp="1">Liste ersetzen</button><button class="btn sec" data-mlimp="add">Hinzufügen</button></div>
+  ${S.mlist?`<button class="link" data-mlclear="1" style="margin-top:8px">Liste löschen</button>`:''}</div>`:''}
   <div class="card"><h2>${S.members.length} Mitglieder</h2><p class="small muted" style="margin:2px 0 0">${nR} Verantwortliche · ${S.pending.length} Registrierung${S.pending.length===1?'':'en'} offen</p>
   <label class="l" for="mS">Suchen</label><input class="inp" id="mS" value="${esc(msearch)}" placeholder="Name oder E-Mail">
   <div style="margin-top:6px">${list.map(m=>`<div class="mrow"><div><b>${esc(m.name)}</b>${m.status==='eingeladen'?' <span class="tag warn">eingeladen</span>':''}<br><small>${esc(m.email||'')}</small></div>
@@ -420,6 +439,7 @@ function legalSheet(k){const v=CFG.verein||{};
   const ds=`<p><b>Verantwortlich:</b> ${esc(v.name||'Narrengilde Oberried 1949 e.V.')}${v.adresse?', '+esc(v.adresse):''}${v.kontakt?'<br>Kontakt: '+esc(v.kontakt):''}</p>
   <p><b>Was wir speichern:</b> Name, E-Mail-Adresse, Gruppe (Häs, Guggi, passiv), Rolle in der App, deine Zu- und Absagen mit Haltestelle, Fahrt und Anzahl der mitfahrenden Kinder (ohne Namen) sowie den Zeitpunkt deiner Zustimmung.</p>
   <p><b>Wozu:</b> Organisation der Fahrten und Veranstaltungen des Vereins (Art. 6 Abs. 1 lit. b und f DSGVO, Mitgliedschaft und berechtigtes Interesse an der Busplanung) und auf Grundlage deiner Einwilligung (Art. 6 Abs. 1 lit. a DSGVO).</p>
+  <p><b>Freischaltung:</b> Bei der Registrierung gleichen wir deine bestätigte E-Mail-Adresse mit der Mitgliederliste des Vereins (Vorname, Nachname, E-Mail) ab. Stimmt sie überein, wirst du automatisch freigeschaltet, sonst prüft ein Admin deine Registrierung. Die Liste sehen nur die Admins.</p>
   <p><b>Wer sieht was:</b> Mitglieder sehen nur Anzahlen. Namen der Teilnehmenden sehen nur die Verantwortlichen des Vereins.</p>
   <p><b>Dienstleister:</b> Datenbank und Anmeldung bei Supabase (Server in Frankfurt, EU), E-Mail-Versand über Brevo (EU). Mit beiden besteht ein Vertrag zur Auftragsverarbeitung. Die App-Dateien werden über ${esc(v.hoster||'GitHub Pages')} ausgeliefert, dabei wird technisch bedingt deine IP-Adresse verarbeitet. Kein Tracking, keine Werbung, keine Schriften oder Bilder von fremden Servern.</p>
   <p><b>Speicherdauer:</b> Anmeldungen werden nach der Saison gelöscht, dein Konto, bis du es löschst oder austrittst.</p>
@@ -456,6 +476,12 @@ document.addEventListener('click',evn=>{
   if(ds.approve)return act(async()=>{const p=S.pending.find(x=>x.id===ds.approve);await rpc('approve_member',{uid:p.id,p_role:$('pr'+p.id).value});await reload();toast(p.name+' ist freigeschaltet und bekommt eine E-Mail')});
   if(ds.reject){const p=S.pending.find(x=>x.id===ds.reject);return openSheet(`<div class="shead"><div><h2>Registrierung ablehnen?</h2><p class="small muted" style="margin:4px 0 12px">${esc(p.name)} (${esc(p.email)}) bekommt eine kurze E-Mail, und die Angaben werden gelöscht.</p></div><button class="x" data-close aria-label="Schließen">${I.x()}</button></div><button class="btn big" data-rejectok="${p.id}">Ja, ablehnen und löschen</button>`,'Registrierung ablehnen')}
   if(ds.rejectok)return act(async()=>{await rpc('reject_member',{uid:ds.rejectok});closeSheet();await reload();toast('Registrierung abgelehnt, Angaben gelöscht')});
+  if(ds.mlimp){const {rows,bad}=parseMemberList($('mlT').value);
+    if(!rows.length)return toast('Keine E-Mail-Adressen gefunden');
+    return act(async()=>{const r=await rpc('member_list_import',{p_rows:rows,p_replace:ds.mlimp!=='add'});await reload();
+      openSheet(`<div class="shead"><div><h2>Mitgliederliste gespeichert</h2></div><button class="x" data-close aria-label="Schließen">${I.x()}</button></div><p>${r.imported} Adressen übernommen, insgesamt ${r.total} hinterlegt.${r.approved?` ${r.approved} offene Registrierung${r.approved===1?'':'en'} wurde${r.approved===1?'':'n'} damit freigeschaltet.`:''}</p>${bad.length?`<p class="small muted">Nicht erkannt (${bad.length}): ${bad.slice(0,5).map(esc).join(', ')}${bad.length>5?' …':''}</p>`:''}<button class="btn big" data-close>Fertig</button>`,'Mitgliederliste')})}
+  if(ds.mlclear)return openSheet(`<h2>Mitgliederliste löschen?</h2><p>Neue Registrierungen musst du danach wieder selbst freischalten. Bestehende Konten bleiben.</p><div class="stack"><button class="btn big" style="background:var(--no)" data-mlclearok="1">Ja, löschen</button><button class="btn sec" data-close>Abbrechen</button></div>`,'Liste löschen');
+  if(ds.mlclearok)return act(async()=>{await rpc('member_list_clear');closeSheet();await reload();toast('Mitgliederliste gelöscht')});
   if(ds.copyreg){const url=APP_URL;(navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(()=>toast('Link kopiert')).catch(()=>toast(url));return}
   if(ds.v){adm=null;return go(ds.v)}
   if(ds.home){done=null;offerId=null;return go('termine')}

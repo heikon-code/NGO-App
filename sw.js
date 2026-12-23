@@ -1,6 +1,6 @@
 // Service Worker: hält die App-Dateien bereit, damit sie schnell startet
 // und sich wie eine App installieren lässt. Daten kommen immer frisch aus der Datenbank.
-const CACHE = 'narrengilde-v1';
+const CACHE = 'narrengilde-v2';
 const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/config.js', 'js/vendor/supabase-2.120.0.js',
   'logo.png', 'manifest.webmanifest', 'fonts/barlow-condensed-600.woff2', 'fonts/barlow-condensed-700.woff2', 'fonts/inter-var.woff2'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });

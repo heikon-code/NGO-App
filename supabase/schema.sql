@@ -400,6 +400,13 @@ begin
     consent_at = now()
   where id = auth.uid();
   if p.status = 'offen' and p.name = '' then
+    -- Steht die bestätigte E-Mail-Adresse auf der Mitgliederliste, direkt freischalten
+    if exists (select 1 from public.member_list m where m.email = lower(p.email)) then
+      update public.profiles set status = 'aktiv' where id = auth.uid();
+      perform public.send_mail(p.email, 'Dein Zugang ist freigeschaltet',
+        '<h2>Willkommen, ' || public.html_esc(trim(p_name)) || '!</h2><p>Dein Zugang zur App der Narrengilde Oberried ist freigeschaltet. Du kannst dich jetzt mit deinem Passwort oder einem Anmelde-Link anmelden.</p>');
+      return;
+    end if;
     for a in select email from public.profiles where status = 'aktiv' and approver loop
       perform public.send_mail(a.email, 'Neue Registrierung: ' || left(trim(p_name), 80),
         '<h2>Neue Registrierung</h2><p><b>' || public.html_esc(trim(p_name)) || '</b> (' || public.html_esc(p.email)
@@ -494,15 +501,78 @@ $$;
 -- ------------------------------------------------------------
 -- Zugriffsregeln (Row Level Security)
 -- ------------------------------------------------------------
+-- ------------------------------------------------------------
+-- Mitgliederliste für die automatische Freischaltung
+-- Nur über die Funktionen unten erreichbar, nur für Admins
+-- ------------------------------------------------------------
+create table if not exists public.member_list (
+  email      text primary key,
+  first_name text not null default '',
+  last_name  text not null default '',
+  created_at timestamptz not null default now()
+);
+
+-- Offene Registrierungen mit Treffer auf der Liste freischalten
+create or replace function public.approve_listed() returns int
+language plpgsql security definer set search_path = '' as $$
+declare p public.profiles%rowtype; n int := 0;
+begin
+  for p in update public.profiles pr set status = 'aktiv'
+           where pr.status = 'offen' and pr.name <> ''
+             and exists (select 1 from public.member_list m where m.email = lower(pr.email))
+           returning pr.* loop
+    perform public.send_mail(p.email, 'Dein Zugang ist freigeschaltet',
+      '<h2>Willkommen, ' || public.html_esc(p.name) || '!</h2><p>Dein Zugang zur App der Narrengilde Oberried ist freigeschaltet. Du kannst dich jetzt mit deinem Passwort oder einem Anmelde-Link anmelden.</p>');
+    n := n + 1;
+  end loop;
+  return n;
+end;
+$$;
+
+-- p_rows: [{"email":..,"first_name":..,"last_name":..}, ...]
+create or replace function public.member_list_import(p_rows jsonb, p_replace boolean default true) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare n int; t int; a int;
+begin
+  if not public.me_approver() then raise exception 'keine_berechtigung'; end if;
+  if jsonb_typeof(p_rows) <> 'array' then raise exception 'liste_ungueltig'; end if;
+  if p_replace then delete from public.member_list; end if;
+  insert into public.member_list (email, first_name, last_name)
+  select distinct on (e) e, left(trim(coalesce(r->>'first_name','')), 80), left(trim(coalesce(r->>'last_name','')), 80)
+  from (select lower(trim(r->>'email')) e, r from jsonb_array_elements(p_rows) r) x
+  where e ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'
+  on conflict (email) do update set first_name = excluded.first_name, last_name = excluded.last_name;
+  get diagnostics n = row_count;
+  select count(*) into t from public.member_list;
+  a := public.approve_listed();
+  return jsonb_build_object('imported', n, 'total', t, 'approved', a);
+end;
+$$;
+
+create or replace function public.member_list_count() returns int
+language sql stable security definer set search_path = '' as $$
+  select case when public.me_approver() then (select count(*)::int from public.member_list) else null end;
+$$;
+
+create or replace function public.member_list_clear() returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.me_approver() then raise exception 'keine_berechtigung'; end if;
+  delete from public.member_list;
+end;
+$$;
+
 alter table public.settings enable row level security;
 alter table public.profiles enable row level security;
 alter table public.events   enable row level security;
 alter table public.signups  enable row level security;
+alter table public.member_list enable row level security;
 
 revoke all on public.settings from anon, authenticated;
 revoke all on public.profiles from anon, authenticated;
 revoke all on public.events   from anon, authenticated;
 revoke all on public.signups  from anon, authenticated;
+revoke all on public.member_list from anon, authenticated;
 
 grant select on public.profiles to authenticated;
 grant update (notify_email) on public.profiles to authenticated;
@@ -546,6 +616,10 @@ grant execute on function public.clear_season(date) to authenticated;
 grant execute on function public.me_active() to authenticated;
 grant execute on function public.me_resp() to authenticated;
 grant execute on function public.me_approver() to authenticated;
+grant execute on function public.member_list_import(jsonb, boolean) to authenticated;
+grant execute on function public.member_list_count() to authenticated;
+grant execute on function public.member_list_clear() to authenticated;
+revoke execute on function public.approve_listed() from authenticated;
 revoke execute on function public.send_mail(text, text, text) from authenticated;
 revoke execute on function public.promote(bigint) from authenticated;
 revoke execute on function public.expire_offers() from authenticated;

@@ -108,6 +108,7 @@ button{cursor:pointer}
 label.l{display:block;font-size:14px;font-weight:600;margin:14px 0 6px}
 .inp{width:100%;height:48px;border:1px solid var(--border);border-radius:12px;padding:0 12px;font-size:16px;background:#fff;color:var(--ink)}
 select.inp{padding:0 10px}
+textarea.inp{height:auto;padding:10px 12px;font-size:14px;resize:vertical;white-space:pre;overflow:auto}
 .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 12px}
 .chk{display:flex;gap:10px;align-items:center;font-weight:500;min-height:40px}
 .chk input{width:22px;height:22px;accent-color:var(--haes);flex:none;margin:0}
