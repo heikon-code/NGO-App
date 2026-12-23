@@ -3,8 +3,8 @@
 // sind dafür gedacht, im Browser zu stehen. Geschützt werden die Daten
 // durch die Zugriffsregeln in supabase/schema.sql.
 window.APP_CONFIG = {
-  supabaseUrl: '',   // z. B. https://abcdefgh.supabase.co
-  supabaseKey: '',   // öffentlicher Schlüssel (anon / publishable)
+  supabaseUrl: 'https://ptpernexggcsdsnlglga.supabase.co',   // z. B. https://abcdefgh.supabase.co
+  supabaseKey: 'sb_publishable_FJrpLFXWqe_v7yIGyMgGDg_gS-VkJrf',   // öffentlicher Schlüssel (anon / publishable)
 
   // Haltestellen (Reihenfolge nicht ändern, solange Anmeldungen bestehen)
   hin:   ['Grundschule, Oberried', 'Weilersbacher Weg, Oberried', 'Sonne, Kirchzarten'],
