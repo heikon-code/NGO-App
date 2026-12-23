@@ -24,6 +24,18 @@
 - Datenschutzerklärung und Impressum in der App. Vorlage erstelle ich, prüfen sollte sie der Vorstand bzw. die/der Datenschutzbeauftragte des Vereins.
 - Eintrag ins Verzeichnis von Verarbeitungstätigkeiten des Vereins (Aufgabe des Vorstands).
 
+## Registrierung und Freischaltung (ergänzt 23.12.)
+- Neue Mitglieder registrieren sich selbst in der App (Name, E-Mail, Gruppe, Einwilligung in die Datenschutzhinweise).
+- Bei jeder neuen Registrierung bekommt der Admin (Heiko) eine E-Mail.
+- Erst nach der Freischaltung durch den Admin kann sich die Person anmelden. Beim Freischalten wird die Rolle festgelegt (Mitglied oder Verantwortlich).
+- Die Person bekommt eine E-Mail, sobald sie freigeschaltet ist. Eine abgelehnte Registrierung wird gelöscht.
+- Zusätzlich können Verantwortliche Mitglieder weiterhin direkt einladen.
+
+## Sichtbarkeit (ergänzt 23.12.)
+- Die App ist öffentlich im Internet erreichbar, eventuell unter einer eigenen Domain.
+- Der Quellcode (Repository) ist nicht öffentlich.
+- Das passt nicht zu GitHub Pages im kostenlosen Tarif (dort muss das Repository öffentlich sein). Die Wahl des Hosters ist deshalb wieder offen (Vorschlag: Cloudflare Pages).
+
 ## Noch offen
 - Pflichttermine: Muss man bei einer Absage einen Grund angeben?
 - Gruppen: Sollen Hästräger und Guggis nur die Termine sehen, die für sie gelten?

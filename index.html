@@ -216,6 +216,14 @@ dl.facts2 dd{margin:0}
 .toast.on{opacity:1}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
 @media(max-width:360px){.facts>div{padding:8px 10px}.tiles b{font-size:22px}}
+.regbox{margin-top:16px;padding:12px 14px;border:1px dashed var(--line);border-radius:12px;text-align:center;font-size:15px}
+.pendcard{border:2px solid var(--lime)}
+.preg{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.preg small{overflow-wrap:anywhere}
+.pact{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end}
+.pact .inp{width:auto;min-height:44px}.pact .btn{margin:0;min-height:44px}
+.cnt{display:inline-block;font-style:normal;background:var(--lime);color:#14231a;border-radius:9px;min-width:18px;height:18px;font:700 12px/18px Inter,sans-serif;text-align:center;padding:0 4px;margin-left:4px}
+@media(max-width:560px){.preg{grid-template-columns:minmax(0,1fr)}.pact{justify-content:flex-start}}
 </style>
 </head>
 <body>
@@ -232,7 +240,7 @@ const MON=['Jan','Feb','März','Apr','Mai','Juni','Juli','Aug','Sep','Okt','Nov'
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pd=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-const KEY='vereinsapp-demo-v7';
+const KEY='vereinsapp-demo-v8';
 const LOGO='logo.png';
 const HIN=['Grundschule, Oberried','Weilersbacher Weg, Oberried','Sonne, Kirchzarten'];
 const HIN_OFF=[-15,-10,0]; // Minuten vor der Abfahrtszeit aus dem Kalender (Annahme für den Prototyp)
@@ -287,10 +295,12 @@ function seed(){
   members.forEach(m=>{const x=signups[rm.id+'|'+m.id];if(x&&x.s==='an'&&x.hin!=='')u+=1+(x.kids||0)});
   rm.seats=u+1;signups[rm.id+'|m0']={s:'angebot',kids:0,hin:'0',rueck:'3',fahrt:0,ts:1,offerAt:Date.now()-20*6e4};
   signups[rm.id+'|m1']={s:'warte',kids:0,hin:'1',rueck:'2',fahrt:0,ts:2};
-  return{members,events,signups,me:null};
+  const pending=[{id:'p1',name:'Tobias Kern',email:'tobias.kern@example.org',group:'haes',at:Date.now()-5*36e5},{id:'p2',name:'Lea Hofmann',email:'lea.hofmann@example.org',group:'guggi',at:Date.now()-26*36e5}];
+  return{members,events,signups,pending,me:null};
 }
 let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!S.events)S=seed();
+S.pending=S.pending||[];
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 
 // Ansicht
@@ -396,12 +406,23 @@ function renderLogin(){
   return `<div class="login"><div class="hero"><img src="${LOGO}" alt="Narrengilde Oberried 1949 e.V."><div class="eyebrow" style="margin-top:22px;letter-spacing:.1em">Narrengilde Oberried 1949 e.V.</div><h1>Fasnacht 2027</h1>
   <p>Melde dich zu den Fahrten an, wähle deine Haltestelle und sieh sofort, ob noch Plätze im Bus frei sind.</p></div>
   <div class="blatz" style="background-color:var(--creme)"></div>
-  <div class="form">${loginSent?`<h2 style="font-size:26px">Schau in dein Postfach</h2><p style="margin:6px 0 0">Wir haben dir einen Anmelde-Link geschickt. Ein Tipp darauf, und du bist drin.</p>
+  <div class="form">${loginSent==='reg'?`<h2 style="font-size:26px">Registrieren</h2><p style="margin:6px 0 0">Nach der Registrierung prüft ein Verantwortlicher deine Angaben und schaltet dich frei.</p>
+    <form id="regForm"><label class="l" for="rN">Vor- und Nachname</label><input class="inp" id="rN" required autocomplete="name">
+    <label class="l" for="rE">E-Mail-Adresse</label><input class="inp" id="rE" type="email" required autocomplete="email">
+    <label class="l" for="rG">Ich bin dabei als</label><select class="inp" id="rG">${Object.entries(GROUPS).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select>
+    <label class="chk" style="margin-top:12px;align-items:flex-start"><input type="checkbox" id="rC" required style="margin-top:3px"> <span>Ich habe die <button type="button" class="link" data-legal="ds" style="padding:0;min-height:0">Datenschutzhinweise</button> gelesen und bin einverstanden, dass meine Angaben für die Busplanung gespeichert werden.</span></label>
+    <button class="btn big" type="submit" style="margin-top:14px">Registrierung absenden</button></form>
+    <div style="text-align:center;margin-top:4px"><button class="link" data-resend="1">Zurück zur Anmeldung</button></div>`
+  :loginSent==='regdone'?`<h2 style="font-size:26px">Danke für deine Registrierung!</h2><p style="margin:6px 0 0">Die Verantwortlichen wurden per E-Mail benachrichtigt. Sobald dein Zugang freigeschaltet ist, bekommst du eine E-Mail und kannst dich anmelden.</p>
+    <p class="demo" style="text-align:center">Im Prototyp wird keine echte E-Mail verschickt. Zum Freischalten als Anna anmelden: Verwaltung, Mitglieder.</p><div style="text-align:center"><button class="link" data-resend="1">Zurück zur Anmeldung</button></div>`
+  :loginSent==='pending'?`<h2 style="font-size:26px">Noch nicht freigeschaltet</h2><p style="margin:6px 0 0">Deine Registrierung ist eingegangen, wurde aber noch nicht freigeschaltet. Du bekommst eine E-Mail, sobald es so weit ist.</p><div style="text-align:center;margin-top:10px"><button class="link" data-resend="1">Zurück zur Anmeldung</button></div>`
+  :loginSent?`<h2 style="font-size:26px">Schau in dein Postfach</h2><p style="margin:6px 0 0">Wenn deine Adresse freigeschaltet ist, haben wir dir einen Anmelde-Link geschickt. Ein Tipp darauf, und du bist drin.</p>
     <button class="btn big" data-pick="1" style="margin-top:16px">Link öffnen (im Prototyp: Person wählen)</button>
     <p class="demo" style="text-align:center">Im Prototyp wird keine echte E-Mail verschickt.</p><div style="text-align:center"><button class="link" data-resend="1">Andere E-Mail-Adresse</button></div>`
   :`<form id="loginForm"><label class="l" for="mail" style="margin-top:0">Deine E-Mail-Adresse</label><input class="inp" id="mail" type="email" autocomplete="email" placeholder="name@beispiel.de" required>
     <button class="btn big" type="submit" style="margin-top:14px">${I.mail}Anmelde-Link schicken</button></form>
     <p style="margin:14px 0 0;font-size:13px;color:var(--mute);text-align:center">Kein Passwort nötig: Du bekommst einen Link per E-Mail und bist mit einem Tipp drin.</p>
+    <div class="regbox">Noch kein Zugang? <button class="link" data-reg="1">Jetzt registrieren</button></div>
     <div style="text-align:center;margin-top:4px"><button class="link" data-pick="1">Prototyp ohne E-Mail testen</button></div>`}
   <div class="foot"><button class="link" data-legal="ds">Datenschutz</button><button class="link" data-legal="imp">Impressum</button></div></div></div>`;
 }
@@ -485,7 +506,7 @@ function renderOffer(){
 function renderVerw(){
   if(!isResp()){view='termine';return renderTermine()}
   if(adm)return renderAdm();
-  const seg=`<div class="seg light" style="margin-top:14px">${[['termine','Termine'],['neu',editing?'Bearbeiten':'Neuer Termin'],['mitglieder','Mitglieder']].map(([k,l])=>`<button data-vt="${k}" aria-pressed="${vtab===k}">${l}</button>`).join('')}</div>`;
+  const seg=`<div class="seg light" style="margin-top:14px">${[['termine','Termine'],['neu',editing?'Bearbeiten':'Neuer Termin'],['mitglieder','Mitglieder'+(S.pending.length?` <i class="cnt">${S.pending.length}</i>`:'')]].map(([k,l])=>`<button data-vt="${k}" aria-pressed="${vtab===k}">${l}</button>`).join('')}</div>`;
   let body;
   if(vtab==='neu')body=renderForm(editing&&ev(editing));
   else if(vtab==='mitglieder')body=renderMitglieder();
@@ -538,7 +559,9 @@ function renderForm(e0){
 function renderMitglieder(){
   const q=msearch.toLowerCase(),list=S.members.filter(m=>!q||m.name.toLowerCase().includes(q)||(m.email||'').toLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name));
   const nR=S.members.filter(m=>m.role==='verantwortlich').length;
-  return `<div class="card"><h2>Mitglied einladen</h2><form id="mForm"><label class="l" for="mN">Name</label><input class="inp" id="mN" required autocomplete="off"><label class="l" for="mE">E-Mail</label><input class="inp" id="mE" type="email" required autocomplete="off">
+  const pend=S.pending.slice().sort((a,b)=>a.at-b.at).map(p=>{const h=Math.round((Date.now()-p.at)/36e5);return `<div class="preg"><div><b>${esc(p.name)}</b> <small class="muted">${GROUPS[p.group]||''}</small><br><small>${esc(p.email)}</small><br><small class="muted">registriert ${h<1?'gerade eben':h<24?'vor '+h+' Std.':'vor '+Math.round(h/24)+' Tag'+(Math.round(h/24)>1?'en':'')}</small></div>
+  <div class="pact"><select class="inp" id="pr${p.id}" aria-label="Rolle für ${esc(p.name)}"><option value="mitglied">Mitglied</option><option value="verantwortlich">Verantwortlich</option></select><button class="btn" data-approve="${p.id}">Freischalten</button><button class="link" data-reject="${p.id}">Ablehnen</button></div></div>`}).join('');
+  return `${S.pending.length?`<div class="card pendcard"><h2>Neue Registrierungen (${S.pending.length})</h2><p class="small muted" style="margin:2px 0 8px">Über jede neue Registrierung bekommst du eine E-Mail. Erst nach dem Freischalten kann sich die Person anmelden.</p>${pend}</div>`:''}<div class="card"><h2>Mitglied einladen</h2><form id="mForm"><label class="l" for="mN">Name</label><input class="inp" id="mN" required autocomplete="off"><label class="l" for="mE">E-Mail</label><input class="inp" id="mE" type="email" required autocomplete="off">
   <div class="grid2"><div><label class="l" for="mG">Gruppe</label><select class="inp" id="mG">${Object.entries(GROUPS).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></div><div><label class="l" for="mR">Rolle</label><select class="inp" id="mR"><option value="mitglied">Mitglied</option><option value="verantwortlich">Verantwortlich</option></select></div></div>
   <button class="btn big" type="submit" style="margin-top:16px">${I.mail}Einladung per E-Mail senden</button></form><p class="demo">Das Mitglied bekommt eine E-Mail mit Anmelde-Link. Ein Passwort braucht es nicht.</p></div>
   <div class="card"><h2>${S.members.length} Mitglieder</h2><p class="small muted" style="margin:2px 0 0">${nR} Verantwortliche · ${S.members.filter(m=>m.status==='eingeladen').length} Einladung offen</p>
@@ -647,6 +670,10 @@ document.addEventListener('click',evn=>{
   if(ds.pick)return pickSheet();
   if(ds.legal)return legalSheet(ds.legal);
   if(ds.resend){loginSent=false;return render()}
+  if(ds.reg){loginSent='reg';render();return scrollTo(0,0)}
+  if(ds.approve){const p=S.pending.find(x=>x.id===ds.approve),role=$('pr'+p.id).value;S.pending=S.pending.filter(x=>x!==p);S.members.push({id:'m'+Date.now(),name:p.name,email:p.email,group:p.group,role,status:'aktiv'});save();render();return toast(p.name+' ist freigeschaltet und bekommt eine E-Mail')}
+  if(ds.reject){const p=S.pending.find(x=>x.id===ds.reject);return openSheet(`<div class="shead"><div><h2>Registrierung ablehnen?</h2><p class="small muted" style="margin:4px 0 12px">${esc(p.name)} (${esc(p.email)}) bekommt eine kurze E-Mail, und die Angaben werden gelöscht.</p></div><button class="x" data-close aria-label="Schließen">${I.x()}</button></div><button class="btn big" data-rejectok="${p.id}">Ja, ablehnen und löschen</button>`,'Registrierung ablehnen')}
+  if(ds.rejectok){const p=S.pending.find(x=>x.id===ds.rejectok);S.pending=S.pending.filter(x=>x!==p);save();closeSheet();render();return toast('Registrierung abgelehnt, Angaben gelöscht')}
   if(ds.me){S.me=ds.me;view='termine';filter='alle';adm=null;editing=null;vtab='termine';save();closeSheet();render();scrollTo(0,0);return toast('Angemeldet als '+me().name)}
   if(ds.logout){S.me=null;loginSent=false;save();render();return scrollTo(0,0)}
   if(ds.reset){const keep=S.me;S=seed();S.me=keep;save();render();return toast('Beispieldaten wiederhergestellt')}
@@ -692,7 +719,11 @@ $('sheet').addEventListener('click',evn=>{if(evn.target.id==='sheet')closeSheet(
 document.addEventListener('keydown',evn=>{if(evn.key==='Escape'&&$('sheet').classList.contains('on'))closeSheet()});
 document.addEventListener('submit',evn=>{
   const f=evn.target;evn.preventDefault();
-  if(f.id==='loginForm'){loginSent=true;return render()}
+  if(f.id==='loginForm'){const em=$('mail').value.trim().toLowerCase();loginSent=S.pending.some(p=>p.email===em)?'pending':'sent';return render()}
+  if(f.id==='regForm'){const name=$('rN').value.trim(),email=$('rE').value.trim().toLowerCase();
+    if(S.members.some(m=>m.email===email)){toast('Diese E-Mail hat schon einen Zugang. Bitte melde dich an.');return}
+    if(!S.pending.some(p=>p.email===email))S.pending.push({id:'p'+Date.now(),name,email,group:$('rG').value,at:Date.now()});
+    loginSent='regdone';save();render();return scrollTo(0,0)}
   if(f.id==='mForm'){const name=$('mN').value.trim(),email=$('mE').value.trim().toLowerCase();
     if(S.members.some(m=>m.email===email))return toast('Diese E-Mail ist schon eingetragen');
     S.members.push({id:'m'+Date.now(),name,email,group:$('mG').value,role:$('mR').value,status:'eingeladen'});save();render();
