@@ -240,7 +240,7 @@ const MON=['Jan','Feb','März','Apr','Mai','Juni','Juli','Aug','Sep','Okt','Nov'
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pd=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-const KEY='vereinsapp-demo-v8';
+const KEY='vereinsapp-demo-v9';
 const LOGO='logo.png';
 const HIN=['Grundschule, Oberried','Weilersbacher Weg, Oberried','Sonne, Kirchzarten'];
 const HIN_OFF=[-15,-10,0]; // Minuten vor der Abfahrtszeit aus dem Kalender (Annahme für den Prototyp)
@@ -280,7 +280,7 @@ const CAL=[
 function seed(){
   const names='Anna Bauer,Ben Keller,Clara Wolf,David Huber,Eva Schmid,Felix Wagner,Greta Roth,Hannes Brandt,Ida Lang,Jonas Vogel,Katrin Maier,Lukas Frey,Mia Berger,Noah Winter,Paula Graf,Robert Sommer'.split(',');
   const gs=['haes','guggi','beides','haes','haes','guggi','haes','beides','haes','guggi','haes','haes','passiv','guggi','haes','haes'];
-  const members=names.map((n,i)=>({id:'m'+i,name:n,email:n.toLowerCase().replace(' ','.')+'@example.org',role:i<3?'verantwortlich':'mitglied',group:gs[i],status:i===15?'eingeladen':'aktiv'}));
+  const members=names.map((n,i)=>({id:'m'+i,name:n,email:n.toLowerCase().replace(' ','.')+'@example.org',role:i<3?'verantwortlich':'mitglied',group:gs[i],status:i===15?'eingeladen':'aktiv',approver:i===0}));
   const events=CAL.map(([date,time,title,place,haes,guggi,bus,hin,rueck,maske,u18,note],i)=>({id:'e'+i,date,time,title,place,haes:!!haes,guggi:!!guggi,bus:!!bus,hin,rueck,maske:!!maske,u18,pflicht:note==='Pflicht',note:note==='Pflicht'?'':note,kids:pd(date).getDay()===0||/Kinder|Narrensamen|Weihnacht/.test(title),seats:bus?(title==='Rosenmontagsumzug'?12:i===8?22:50):0}));
   const signups={};
   events.forEach((e,i)=>members.forEach((m,j)=>{if(m.id==='m0'||m.id==='m5')return;const r=(i*7+j*13)%10;
@@ -406,15 +406,15 @@ function renderLogin(){
   return `<div class="login"><div class="hero"><img src="${LOGO}" alt="Narrengilde Oberried 1949 e.V."><div class="eyebrow" style="margin-top:22px;letter-spacing:.1em">Narrengilde Oberried 1949 e.V.</div><h1>Fasnacht 2027</h1>
   <p>Melde dich zu den Fahrten an, wähle deine Haltestelle und sieh sofort, ob noch Plätze im Bus frei sind.</p></div>
   <div class="blatz" style="background-color:var(--creme)"></div>
-  <div class="form">${loginSent==='reg'?`<h2 style="font-size:26px">Registrieren</h2><p style="margin:6px 0 0">Nach der Registrierung prüft ein Verantwortlicher deine Angaben und schaltet dich frei.</p>
+  <div class="form">${loginSent==='reg'?`<h2 style="font-size:26px">Registrieren</h2><p style="margin:6px 0 0">Nach der Registrierung prüft der Admin deine Angaben und schaltet dich frei.</p>
     <form id="regForm"><label class="l" for="rN">Vor- und Nachname</label><input class="inp" id="rN" required autocomplete="name">
     <label class="l" for="rE">E-Mail-Adresse</label><input class="inp" id="rE" type="email" required autocomplete="email">
     <label class="l" for="rG">Ich bin dabei als</label><select class="inp" id="rG">${Object.entries(GROUPS).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select>
     <label class="chk" style="margin-top:12px;align-items:flex-start"><input type="checkbox" id="rC" required style="margin-top:3px"> <span>Ich habe die <button type="button" class="link" data-legal="ds" style="padding:0;min-height:0">Datenschutzhinweise</button> gelesen und bin einverstanden, dass meine Angaben für die Busplanung gespeichert werden.</span></label>
     <button class="btn big" type="submit" style="margin-top:14px">Registrierung absenden</button></form>
     <div style="text-align:center;margin-top:4px"><button class="link" data-resend="1">Zurück zur Anmeldung</button></div>`
-  :loginSent==='regdone'?`<h2 style="font-size:26px">Danke für deine Registrierung!</h2><p style="margin:6px 0 0">Die Verantwortlichen wurden per E-Mail benachrichtigt. Sobald dein Zugang freigeschaltet ist, bekommst du eine E-Mail und kannst dich anmelden.</p>
-    <p class="demo" style="text-align:center">Im Prototyp wird keine echte E-Mail verschickt. Zum Freischalten als Anna anmelden: Verwaltung, Mitglieder.</p><div style="text-align:center"><button class="link" data-resend="1">Zurück zur Anmeldung</button></div>`
+  :loginSent==='regdone'?`<h2 style="font-size:26px">Danke für deine Registrierung!</h2><p style="margin:6px 0 0">Der Admin wurde per E-Mail benachrichtigt. Sobald dein Zugang freigeschaltet ist, bekommst du eine E-Mail und kannst dich anmelden.</p>
+    <p class="demo" style="text-align:center">Im Prototyp wird keine echte E-Mail verschickt. Zum Freischalten als Anna (steht hier für Heiko als Admin) anmelden: Verwaltung, Mitglieder.</p><div style="text-align:center"><button class="link" data-resend="1">Zurück zur Anmeldung</button></div>`
   :loginSent==='pending'?`<h2 style="font-size:26px">Noch nicht freigeschaltet</h2><p style="margin:6px 0 0">Deine Registrierung ist eingegangen, wurde aber noch nicht freigeschaltet. Du bekommst eine E-Mail, sobald es so weit ist.</p><div style="text-align:center;margin-top:10px"><button class="link" data-resend="1">Zurück zur Anmeldung</button></div>`
   :loginSent?`<h2 style="font-size:26px">Schau in dein Postfach</h2><p style="margin:6px 0 0">Wenn deine Adresse freigeschaltet ist, haben wir dir einen Anmelde-Link geschickt. Ein Tipp darauf, und du bist drin.</p>
     <button class="btn big" data-pick="1" style="margin-top:16px">Link öffnen (im Prototyp: Person wählen)</button>
@@ -561,7 +561,8 @@ function renderMitglieder(){
   const nR=S.members.filter(m=>m.role==='verantwortlich').length;
   const pend=S.pending.slice().sort((a,b)=>a.at-b.at).map(p=>{const h=Math.round((Date.now()-p.at)/36e5);return `<div class="preg"><div><b>${esc(p.name)}</b> <small class="muted">${GROUPS[p.group]||''}</small><br><small>${esc(p.email)}</small><br><small class="muted">registriert ${h<1?'gerade eben':h<24?'vor '+h+' Std.':'vor '+Math.round(h/24)+' Tag'+(Math.round(h/24)>1?'en':'')}</small></div>
   <div class="pact"><select class="inp" id="pr${p.id}" aria-label="Rolle für ${esc(p.name)}"><option value="mitglied">Mitglied</option><option value="verantwortlich">Verantwortlich</option></select><button class="btn" data-approve="${p.id}">Freischalten</button><button class="link" data-reject="${p.id}">Ablehnen</button></div></div>`}).join('');
-  return `${S.pending.length?`<div class="card pendcard"><h2>Neue Registrierungen (${S.pending.length})</h2><p class="small muted" style="margin:2px 0 8px">Über jede neue Registrierung bekommst du eine E-Mail. Erst nach dem Freischalten kann sich die Person anmelden.</p>${pend}</div>`:''}<div class="card"><h2>Mitglied einladen</h2><form id="mForm"><label class="l" for="mN">Name</label><input class="inp" id="mN" required autocomplete="off"><label class="l" for="mE">E-Mail</label><input class="inp" id="mE" type="email" required autocomplete="off">
+  const appr=me()?.approver,names=S.members.filter(m=>m.approver).map(m=>esc(m.name)).join(', ')||'niemand';
+  return `${S.pending.length?(appr?`<div class="card pendcard"><h2>Neue Registrierungen (${S.pending.length})</h2><p class="small muted" style="margin:2px 0 8px">Über jede neue Registrierung bekommst du eine E-Mail. Erst nach dem Freischalten kann sich die Person anmelden.</p>${pend}</div>`:`<div class="card"><h2>Neue Registrierungen (${S.pending.length})</h2><p class="small muted" style="margin:2px 0 0">Freigeschaltet wird vom Admin (${names}).</p></div>`):''}<div class="card"><h2>Mitglied einladen</h2><form id="mForm"><label class="l" for="mN">Name</label><input class="inp" id="mN" required autocomplete="off"><label class="l" for="mE">E-Mail</label><input class="inp" id="mE" type="email" required autocomplete="off">
   <div class="grid2"><div><label class="l" for="mG">Gruppe</label><select class="inp" id="mG">${Object.entries(GROUPS).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></div><div><label class="l" for="mR">Rolle</label><select class="inp" id="mR"><option value="mitglied">Mitglied</option><option value="verantwortlich">Verantwortlich</option></select></div></div>
   <button class="btn big" type="submit" style="margin-top:16px">${I.mail}Einladung per E-Mail senden</button></form><p class="demo">Das Mitglied bekommt eine E-Mail mit Anmelde-Link. Ein Passwort braucht es nicht.</p></div>
   <div class="card"><h2>${S.members.length} Mitglieder</h2><p class="small muted" style="margin:2px 0 0">${nR} Verantwortliche · ${S.members.filter(m=>m.status==='eingeladen').length} Einladung offen</p>
@@ -569,7 +570,7 @@ function renderMitglieder(){
   <div style="margin-top:6px">${list.map(m=>`<div class="mrow"><div><b>${esc(m.name)}</b>${m.status==='eingeladen'?' <span class="tag warn">eingeladen</span>':''}<br><small>${esc(m.email||'')}</small></div>
   <select class="inp" data-mg="${m.id}" aria-label="Gruppe von ${esc(m.name)}">${Object.entries(GROUPS).map(([k,l])=>`<option value="${k}" ${m.group===k?'selected':''}>${l}</option>`).join('')}</select>
   <select class="inp" data-mr="${m.id}" aria-label="Rolle von ${esc(m.name)}"><option value="mitglied" ${m.role==='mitglied'?'selected':''}>Mitglied</option><option value="verantwortlich" ${m.role==='verantwortlich'?'selected':''}>Verantwortlich</option></select>
-  ${m.id===S.me?'':`<button class="link" data-mdel="${m.id}">Entfernen</button>`}</div>`).join('')||'<p class="empty">Niemand gefunden.</p>'}</div></div>`;
+  ${m.role==='verantwortlich'&&me()?.approver?`<label class="chk small"><input type="checkbox" data-ma="${m.id}" ${m.approver?'checked':''} ${m.id===S.me?'disabled':''}> Schaltet Registrierungen frei</label>`:''}${m.id===S.me?'':`<button class="link" data-mdel="${m.id}">Entfernen</button>`}</div>`).join('')||'<p class="empty">Niemand gefunden.</p>'}</div></div>`;
 }
 
 function render(){
@@ -592,7 +593,7 @@ function openSheet(h,label){$('sheetBody').innerHTML=`<div class="grab"></div>${
 function closeSheet(){$('sheet').classList.remove('on');bk=null}
 function pickSheet(){
   const g=r=>S.members.filter(m=>m.role===r).map(m=>`<button data-me="${m.id}"><span><b>${esc(m.name)}</b><br><small class="muted">${GROUPS[m.group]}</small></span><span class="pill ${r==='verantwortlich'?'resp':''}">${r==='verantwortlich'?'Verantwortlich':'Mitglied'}</span></button>`).join('');
-  openSheet(`<div class="shead"><div><h2>Als wer möchtest du testen?</h2><p class="small muted" style="margin:4px 0 12px">Verantwortliche sehen zusätzlich die Verwaltung. Anna hat gerade ein Platz-Angebot von der Warteliste, Felix hat noch nichts zugesagt.</p></div><button class="x" data-close aria-label="Schließen">${I.x()}</button></div><div class="ulist">${g('verantwortlich')}${g('mitglied')}</div>`,'Person wählen');
+  openSheet(`<div class="shead"><div><h2>Als wer möchtest du testen?</h2><p class="small muted" style="margin:4px 0 12px">Verantwortliche sehen zusätzlich die Verwaltung. Anna steht für den Admin (schaltet Registrierungen frei) und hat gerade ein Platz-Angebot von der Warteliste, Felix hat noch nichts zugesagt.</p></div><button class="x" data-close aria-label="Schließen">${I.x()}</button></div><div class="ulist">${g('verantwortlich')}${g('mitglied')}</div>`,'Person wählen');
 }
 function legalSheet(k){openSheet(`<div class="shead"><div><h2>${k==='ds'?'Datenschutz':'Impressum'}</h2></div><button class="x" data-close aria-label="Schließen">${I.x()}</button></div>
   <p>${k==='ds'?'Die App speichert nur, was für die Busplanung nötig ist: Name, E-Mail, Gruppe, Rolle und deine Anmeldungen. Keine Werbung, kein Tracking, Schriften und Bilder liegen bei der App selbst. Die vollständige Datenschutzerklärung folgt in der echten App.':'Narrengilde Oberried 1949 e.V. Das vollständige Impressum folgt in der echten App.'}</p>`,k==='ds'?'Datenschutz':'Impressum')}
@@ -708,6 +709,7 @@ document.addEventListener('change',evn=>{
   const el=evn.target;
   if(bk&&el.name==='hin'){bk.hin=Number(el.value);return}
   if(bk&&el.id==='bR'){bk.rueck=el.value===''?'':Number(el.value);return}
+  if(el.dataset.ma){S.members.find(m=>m.id===el.dataset.ma).approver=el.checked;save();toast(el.checked?'Bekommt jetzt die E-Mails zu Registrierungen':'Bekommt keine E-Mails zu Registrierungen mehr');return}
   if(el.dataset.mg){S.members.find(m=>m.id===el.dataset.mg).group=el.value;save();toast('Gruppe gespeichert')}
   if(el.dataset.mr){S.members.find(m=>m.id===el.dataset.mr).role=el.value;save();toast('Rolle gespeichert');if(el.dataset.mr===S.me)render()}
   if(el.id==='fD'&&el.value&&pd(el.value).getDay()===0)$('fK').checked=true;

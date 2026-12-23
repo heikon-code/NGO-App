@@ -26,8 +26,9 @@
 
 ## Registrierung und Freischaltung (ergänzt 23.12.)
 - Neue Mitglieder registrieren sich selbst in der App (Name, E-Mail, Gruppe, Einwilligung in die Datenschutzhinweise).
-- Bei jeder neuen Registrierung bekommt der Admin (Heiko) eine E-Mail.
-- Erst nach der Freischaltung durch den Admin kann sich die Person anmelden. Beim Freischalten wird die Rolle festgelegt (Mitglied oder Verantwortlich).
+- Bei jeder neuen Registrierung bekommt der Admin eine E-Mail. Vorerst ist das nur Heiko.
+- Erst nach der Freischaltung durch den Admin kann sich die Person anmelden.
+- Erweiterbar: Der Admin kann weiteren Verantwortlichen das Recht "Schaltet Registrierungen frei" geben. Diese bekommen dann ebenfalls die E-Mails und können freischalten. Beim Freischalten wird die Rolle festgelegt (Mitglied oder Verantwortlich).
 - Die Person bekommt eine E-Mail, sobald sie freigeschaltet ist. Eine abgelehnte Registrierung wird gelöscht.
 - Zusätzlich können Verantwortliche Mitglieder weiterhin direkt einladen.
 
