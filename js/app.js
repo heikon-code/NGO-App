@@ -351,6 +351,8 @@ function renderMitglieder(){
   return `${S.pending.length?(appr?`<div class="card pendcard"><h2>Neue Registrierungen (${S.pending.length})</h2><p class="small muted" style="margin:2px 0 8px">Über jede neue Registrierung bekommst du eine E-Mail. Erst nach dem Freischalten kann sich die Person anmelden.</p>${pend}</div>`:`<div class="card"><h2>Neue Registrierungen (${S.pending.length})</h2><p class="small muted" style="margin:2px 0 0">Freigeschaltet wird vom Admin (${names}).</p></div>`):''}<div class="card"><h2>Neue Mitglieder</h2><p class="small" style="margin:6px 0 0">Schick neuen Mitgliedern den Link zur App, z. B. per WhatsApp. Dort tippen sie auf „Jetzt registrieren“. ${appr?'Steht ihre E-Mail-Adresse auf der Mitgliederliste, sind sie nach der Bestätigung ihrer Adresse sofort freigeschaltet. Sonst bekommst du eine E-Mail und schaltest sie hier frei.':'Danach bekommt der Admin eine E-Mail und schaltet sie hier frei.'}</p><button class="btn big" data-copyreg="1" style="margin-top:14px">Link zur App kopieren</button></div>
   ${appr?`<div class="card"><h2>Mitgliederliste</h2><p class="small" style="margin:6px 0 0">${S.mlist?`<b>${S.mlist} E-Mail-Adressen</b> hinterlegt.`:'Noch keine Liste hinterlegt.'} Wer sich mit einer dieser Adressen registriert, wird automatisch freigeschaltet. Die Liste sieht nur, wer Registrierungen freischaltet.</p>
   <label class="l" for="mlT">In Excel die Spalten Vorname, Nachname und E-Mail markieren, kopieren und hier einfügen</label><textarea class="inp" id="mlT" rows="5" placeholder="Max&#9;Muster&#9;max@beispiel.de"></textarea>
+  <label class="btn sec" style="margin-top:8px;display:flex;align-items:center;justify-content:center;cursor:pointer">CSV-Datei auswählen<input type="file" id="mlF" accept=".csv,.txt,text/csv,text/plain" style="position:absolute;width:1px;height:1px;opacity:0"></label>
+  <p class="small muted" style="margin:6px 0 0">In Excel: Datei, Speichern unter, „CSV (Trennzeichen-getrennt)“. Der Inhalt erscheint oben im Feld, danach „Liste ersetzen“ oder „Hinzufügen“.</p>
   <div class="row" style="margin-top:10px"><button class="btn" data-mlimp="1">Liste ersetzen</button><button class="btn sec" data-mlimp="add">Hinzufügen</button></div>
   ${S.mlist?`<button class="link" data-mlclear="1" style="margin-top:8px">Liste löschen</button>`:''}</div>`:''}
   <div class="card"><h2>${S.members.length} Mitglieder</h2><p class="small muted" style="margin:2px 0 0">${nR} Verantwortliche · ${S.pending.length} Registrierung${S.pending.length===1?'':'en'} offen</p>
@@ -517,6 +519,10 @@ document.addEventListener('change',evn=>{
   if(el.dataset.ma)return act(async()=>{await rpc('set_member',{uid:el.dataset.ma,p_approver:el.checked});await reload();toast(el.checked?'Darf jetzt Registrierungen freischalten und bekommt die E-Mails':'Darf keine Registrierungen mehr freischalten')});
   if(el.dataset.mg)return act(async()=>{await rpc('set_member',{uid:el.dataset.mg,p_grp:el.value});await reload();toast('Gruppe gespeichert')});
   if(el.dataset.mr)return act(async()=>{await rpc('set_member',{uid:el.dataset.mr,p_role:el.value});await reload();toast('Rolle gespeichert')});
+  if(el.id==='mlF'&&el.files[0])return el.files[0].arrayBuffer().then(buf=>{
+    let t;try{t=new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch(_){t=new TextDecoder('windows-1252').decode(buf)}
+    t=t.replace(/^\uFEFF/,'');$('mlT').value=t;el.value='';
+    const n=parseMemberList(t).rows.length;toast(n?n+' E-Mail-Adressen erkannt':'Keine E-Mail-Adressen in der Datei gefunden')});
   if(el.id==='nMail')return act(async()=>{const {error}=await sb.from('profiles').update({notify_email:el.checked}).eq('id',S.me);if(error)throw error;await reload();toast('Gespeichert')});
   if(el.id==='fD'&&el.value&&pd(el.value).getDay()===0)$('fK').checked=true;
 });
