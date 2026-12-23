@@ -2,7 +2,7 @@
 
 ## Festgelegt
 - Browser-App (HTML5), aufs Handy installierbar. Ziel: live bis 31.12.2026.
-- Mitglieder melden sich an (Login per E-Mail-Link) und sehen jede Veranstaltung als eigenen Kasten: Datum, Beginn, Ort, Häs/Guggis, Maske, U18, Pflicht, Abfahrt, Rückfahrt, freie Plätze.
+- Mitglieder melden sich an (Login per Passwort oder E-Mail-Link) und sehen jede Veranstaltung als eigenen Kasten: Datum, Beginn, Ort, Häs/Guggis, Maske, U18, Pflicht, Abfahrt, Rückfahrt, freie Plätze.
 - Termine kommen aus dem Veranstaltungskalender Fasnacht 2027.
 - Busanmeldung per Button, mit Einstieg (Haltestellen 1–3), Ausstieg (Haltestellen 1–4) und bei zwei Fahrten die Wahl der Fahrt.
 - Nach jeder Anmeldung und Abmeldung kommt eine klare Bestätigung.
@@ -25,7 +25,9 @@
 - Eintrag ins Verzeichnis von Verarbeitungstätigkeiten des Vereins (Aufgabe des Vorstands).
 
 ## Registrierung und Freischaltung (ergänzt 23.12.)
-- Neue Mitglieder registrieren sich selbst in der App (Name, E-Mail, Gruppe, Einwilligung in die Datenschutzhinweise).
+- Registrierung in zwei Schritten: 1. E-Mail-Adresse eingeben, die App schickt einen Bestätigungs-Link. 2. Über den Link Name, Gruppe und Passwort ergänzen und den Datenschutzhinweisen zustimmen.
+- Anmeldung auf zwei Wegen, beide gleichwertig: E-Mail und Passwort (funktioniert mit Passwortmanagern wie dem von Google) oder Anmelde-Link per E-Mail ohne Passwort. Dazu "Passwort vergessen" per E-Mail-Link.
+- Die App prüft bei jeder Anmeldung, ob die E-Mail registriert und freigeschaltet ist.
 - Bei jeder neuen Registrierung bekommt der Admin eine E-Mail. Vorerst ist das nur Heiko.
 - Erst nach der Freischaltung durch den Admin kann sich die Person anmelden.
 - Erweiterbar: Der Admin kann weiteren Verantwortlichen das Recht "Schaltet Registrierungen frei" geben. Diese bekommen dann ebenfalls die E-Mails und können freischalten. Beim Freischalten wird die Rolle festgelegt (Mitglied oder Verantwortlich).
