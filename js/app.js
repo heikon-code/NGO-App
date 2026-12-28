@@ -33,6 +33,8 @@ function errText(e){const m=String(e?.message||e||'');for(const k in ERR)if(m.in
   return 'Das hat nicht geklappt. Bitte versuch es noch einmal.'}
 async function rpc(n,a){const {data,error}=await sb.rpc(n,a);if(error)throw error;return data}
 async function act(fn){if(busy)return undefined;busy=true;document.body.classList.add('busy');try{return await fn()}catch(e){console.error(e);toast(errText(e));return undefined}finally{busy=false;document.body.classList.remove('busy')}}
+// Supabase liefert höchstens 1000 Zeilen pro Abfrage, deshalb seitenweise laden
+async function fetchAll(mk){const out=[];for(let i=0;;i+=1000){const r=await mk().range(i,i+999);if(r.error)return r;out.push(...r.data);if(r.data.length<1000)return {data:out}}}
 async function loadAll(){
   const {data:{session:s}}=await sb.auth.getSession();session=s;
   S.me=null;S.profile=null;
@@ -45,9 +47,9 @@ async function loadAll(){
   const resp=pr.data.role==='verantwortlich',appr=pr.data.approver;
   const [evs,sus,st,mem,ml]=await Promise.all([
     sb.from('events').select('*').order('date').order('time',{nullsFirst:true}),
-    sb.from('signups').select('*'),
+    fetchAll(()=>sb.from('signups').select('*').order('event_id').order('user_id')),
     sb.rpc('event_stats'),
-    (resp||appr)?sb.from('profiles').select('*').order('name'):Promise.resolve({data:[pr.data]}),
+    (resp||appr)?fetchAll(()=>sb.from('profiles').select('*').order('name').order('id')):Promise.resolve({data:[pr.data]}),
     appr?sb.rpc('member_list_count'):Promise.resolve({data:null})]);
   for(const r of [evs,sus,st,mem,ml])if(r.error)throw r.error;
   S.mlist=ml.data;
