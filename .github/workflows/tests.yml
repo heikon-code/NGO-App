@@ -1,0 +1,77 @@
+name: Tests
+
+# Läuft bei jedem Pull Request, nach jeder Änderung an main und jeden Donnerstag
+# vor dem Wochenende. Alles läuft gegen eine frische Testdatenbank auf dem
+# GitHub-Rechner, nie gegen die echte Datenbank des Vereins.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 4 * * 4'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  SUPABASE_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: tests
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # frühere Fassungen von schema.sql werden mitgetestet
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Testdatenbank starten
+        run: npm run db:start > /dev/null
+      - name: Tests
+        run: npm test
+      - name: Bericht mit Bildschirmfotos aufheben
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: testbericht
+          path: tests/playwright-report
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # Auf main und beim wöchentlichen Lauf: Fehler als Issue melden, GitHub schickt dazu eine E-Mail
+  melden:
+    needs: tests
+    if: failure() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITEL: Automatische Tests sind fehlgeschlagen
+      LAUF: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - run: |
+          text="Ein Testlauf ist fehlgeschlagen: $LAUF"
+          nr=$(gh issue list --state open --limit 100 --json number,title --jq "map(select(.title == \"$TITEL\"))[0].number // empty")
+          if [ -n "$nr" ]; then
+            gh issue comment "$nr" --body "$text"
+          else
+            gh issue create --title "$TITEL" --body "$text" --assignee "$GITHUB_REPOSITORY_OWNER"
+          fi

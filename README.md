@@ -10,6 +10,7 @@ Browser-App (HTML5, installierbar aufs Handy) für die An- und Abmeldung zu den 
 - `supabase/schema.sql`: Datenbank mit Zugriffsregeln, Platzvergabe, Warteliste, Freischaltung und E-Mails
 - `supabase/termine-2027.sql`: Termine aus dem Veranstaltungskalender 2027
 - `docs/EINRICHTUNG.md`: Schritt-für-Schritt-Einrichtung (Supabase, Brevo, erste Anmeldung)
+- `docs/TESTS.md`, `tests/`: automatische Tests, laufen auf GitHub bei jeder Änderung und wöchentlich
 - `prototyp/`: klickbarer Prototyp mit Beispieldaten
 - `anforderungen.md`: festgelegte Anforderungen und offene Fragen
 

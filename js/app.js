@@ -423,6 +423,8 @@ function render(){
   if(down){$('app').innerHTML=renderDown();$('nav').innerHTML='';return}
   const m=me();
   if(!m||authMode==='newpw'){$('app').innerHTML=renderLogin();$('nav').innerHTML='';return}
+  // Bestätigungsseite nur zeigen, solange es Termin und Anmeldung dazu noch gibt
+  if(view==='done'&&(!ev(done.id)||(!sg(done.id,S.me)&&!['ab','frei','decline'].includes(done.kind))))view='termine';
   const full=view==='done'||view==='offer';
   if(!isResp()&&view==='verw')view='termine';
   $('app').innerHTML=(loadErr?`<div class="loaderr">${esc(loadErr)} <button class="link" data-refresh="1">Neu laden</button></div>`:'')+(view==='done'?renderDone():view==='offer'?renderOffer():view==='meine'?renderMeine():view==='profil'?renderProfil():view==='verw'?renderVerw():renderTermine());
@@ -559,7 +561,7 @@ document.addEventListener('click',evn=>{
   if(ds.bksave)return saveBook();
   if(ds.bkclear)return act(async()=>{await rpc('withdraw',{eid:Number(bk.id)});closeSheet();await reload();toast('Antwort zurückgenommen')});
   if(ds.cancel){const e=ev(ds.cancel),x=sg(e.id,S.me);return openSheet(`<h2>${x?.s==='warte'?'Von der Warteliste nehmen?':'Vom Bus abmelden?'}</h2><p>${esc(e.title)}, ${dateLong(e)}. ${x?.s==='warte'?'Du verlierst deinen Platz auf der Warteliste.':'Dein Platz wird für andere frei.'}</p><div class="stack"><button class="btn big" data-really="${e.id}">Ja, abmelden</button><button class="btn sec" data-close>Nein, doch nicht</button></div>`,'Abmelden')}
-  if(ds.really)return act(async()=>{await rpc('withdraw',{eid:Number(ds.really)});closeSheet();await reload();done={kind:'frei',id:ds.really};go('done')});
+  if(ds.really)return act(async()=>{await rpc('withdraw',{eid:Number(ds.really)});done={kind:'frei',id:ds.really};closeSheet();await reload();go('done')});
   if(ds.accept)return act(async()=>{await rpc('accept_offer',{eid:Number(ds.accept)});await reload();done={kind:'accept',id:ds.accept};offerId=null;go('done')}).then(()=>{if(view==='offer')reload()});
   if(ds.decline)return act(async()=>{await rpc('decline_offer',{eid:Number(ds.decline)});await reload();done={kind:'decline',id:ds.decline};offerId=null;go('done')});
   if(ds.vt){vtab=ds.vt;if(ds.vt!=='neu')editing=null;return render()}
