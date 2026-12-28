@@ -44,7 +44,7 @@ test('Busplan, Teilnehmer und Abmeldungen', async ({ page, echt }) => {
   await expect(page.getByRole('row', { name: /Sonne, Kirchzarten/ })).toContainText(/3$/);
   await page.getByRole('button', { name: 'Teilnehmer' }).click();
   await expect(page.getByRole('row', { name: /Anna Muster/ })).toContainText('+2 Kinder');
-  await page.getByRole('button', { name: 'Absagen (1)' }).click();
+  await page.getByRole('button', { name: /Absagen \(1\)/ }).click();
   await expect(page.getByRole('row', { name: /Ben Beispiel/ })).toContainText('krank');
   await expect(page.getByRole('row', { name: /Ben Beispiel/ })).toContainText('war angemeldet');
 
@@ -116,4 +116,29 @@ test('zusätzliche Haltestelle anlegen und buchen', async ({ page, echt }) => {
   await expect(page.locator('#app')).toContainText('4 · Parkplatz Stegen');
   await page.getByRole('button', { name: 'Termin bearbeiten' }).click();
   await expect(page.getByLabel('Ausblenden')).toBeDisabled();
+});
+
+test('Admin trägt eine Person ohne Konto ein und ändert ein Mitglied direkt in der Teilnehmerliste', async ({ page, echt }) => {
+  const heidi = await admin(echt), anna = await echt.konto('Anna Muster');
+  const eid = await echt.termin({ title: 'Gästeumzug', seats: 10 });
+  await (await echt.verbindung(anna)).rpc('book', { eid: Number(eid), mode: 'bus', p_hin: 0, p_rueck: 3 });
+  await anmelden(page, heidi);
+  await reiter(page, 'Verwaltung').click();
+  await page.getByRole('button', { name: /Gästeumzug/ }).click();
+  await page.getByRole('button', { name: '+ Mitglied hinzufügen oder ändern' }).click();
+  await dialog(page).getByRole('button', { name: 'Person ohne App-Konto eintragen' }).click();
+  await dialog(page).getByLabel('Name (ohne App-Konto)').fill('Opa Otto');
+  await dialog(page).getByRole('button', { name: 'Ein Kind mehr' }).click();
+  await dialog(page).getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByRole('status')).toContainText('Opa Otto: gespeichert');
+  expect(await echt.zeilen('select name, status, kids from public.guests')).toEqual([{ name: 'Opa Otto', status: 'an', kids: 1 }]);
+  await expect(page.locator('.tiles')).toContainText('3/10');
+
+  await page.getByRole('button', { name: 'Teilnehmer' }).click();
+  await expect(page.locator('#app')).toContainText('Opa Otto');
+  await page.getByRole('button', { name: 'Anna Muster ändern' }).click();
+  await dialog(page).getByRole('button', { name: 'Fährt privat' }).click();
+  await dialog(page).getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByRole('status')).toContainText('Anna Muster: gespeichert');
+  expect(await echt.anmeldung(eid, anna.id)).toMatchObject({ status: 'an', hin: null });
 });

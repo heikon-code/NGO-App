@@ -1,4 +1,4 @@
-import { anmelden, dialog, expect, karte, reiter, test } from '../hilfe/app.mjs';
+import { abmelden, anmelden, dialog, expect, karte, reiter, test } from '../hilfe/app.mjs';
 
 test('anmelden, Bus buchen, ändern und wieder absagen', async ({ page, echt }) => {
   const anna = await echt.konto('Anna Muster');
@@ -51,8 +51,9 @@ test('über den Knopf "Wieder abmelden" wird der Platz frei', async ({ page, ech
   expect(await echt.anmeldung(eid, anna.id)).toBeUndefined();
 });
 
-test('voller Bus: Warteliste, Angebot annehmen', async ({ page, echt }) => {
+test('voller Bus: Warteliste, Admin teilt den frei gewordenen Platz zu', async ({ page, echt }) => {
   const anna = await echt.konto('Anna Muster'), ben = await echt.konto('Ben Beispiel');
+  const admin = await echt.konto('Heidi Admin', { role: 'verantwortlich', approver: true });
   const eid = await echt.termin({ title: 'Nachtumzug', seats: 1, kids: false });
   const bensApp = await echt.verbindung(ben);
   expect((await bensApp.rpc('book', { eid: Number(eid), mode: 'bus', p_hin: 0 })).data).toBe('bus');
@@ -65,11 +66,19 @@ test('voller Bus: Warteliste, Angebot annehmen', async ({ page, echt }) => {
   await expect(page.locator('#app')).toContainText('Du bist auf Platz 1');
 
   await bensApp.rpc('withdraw', { eid: Number(eid) });
-  await page.reload();
-  await page.getByRole('button', { name: 'Ein Busplatz ist für dich frei!' }).click();
-  await page.getByRole('button', { name: 'Platz annehmen' }).click();
-  await expect(page.getByRole('heading', { name: 'Du bist dabei!' })).toBeVisible();
-  expect((await echt.anmeldung(eid, anna.id)).status).toBe('an');
+  expect((await echt.anmeldung(eid, anna.id)).status, 'kein automatisches Nachrücken').toBe('warte');
+  await page.getByRole('button', { name: 'Zurück zu den Terminen' }).click();
+  await reiter(page, 'Profil').click();
+  await abmelden(page);
+  await anmelden(page, admin);
+  await reiter(page, 'Verwaltung').click();
+  await page.getByRole('button', { name: /Nachtumzug/ }).click();
+  await page.getByRole('button', { name: /^Warteliste/ }).click();
+  await expect(page.locator('#app')).toContainText('1. Anna Muster seit');
+  await page.getByRole('button', { name: 'Zuteilen' }).click();
+  await dialog(page).getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByRole('status')).toContainText('Anna Muster: gespeichert');
+  expect(await echt.anmeldung(eid, anna.id)).toMatchObject({ status: 'an', hin: 0 });
 });
 
 test('ist der letzte Platz inzwischen weg, landet man auf der Warteliste', async ({ page, echt }) => {
@@ -90,4 +99,36 @@ test('Termin ohne Bus: einfach zusagen', async ({ page, echt }) => {
   await dialog(page).getByRole('button', { name: 'Zusage speichern' }).click();
   await expect(page.getByRole('heading', { name: 'Du bist dabei!' })).toBeVisible();
   expect((await echt.anmeldung(eid, anna.id)).status).toBe('an');
+});
+
+test('weiteres Kind auf die Warteliste, Meine Fahrten zeigt es getrennt', async ({ page, echt }) => {
+  const anna = await echt.konto('Anna Muster'), ben = await echt.konto('Ben Bus'), cara = await echt.konto('Cara C');
+  const eid = await echt.termin({ title: 'Kinderumzug', seats: 3 });
+  const voll = await echt.termin({ title: 'Vollumzug', seats: 1 });
+  const db = await echt.verbindung(ben);
+  await db.rpc('book', { eid, mode: 'bus', p_hin: 0, p_rueck: 3 });
+  await (await echt.verbindung(cara)).rpc('book', { eid: voll, mode: 'bus', p_hin: 0, p_rueck: 3 });
+  await anmelden(page, anna);
+
+  const k = karte(page, 'Kinderumzug');
+  await k.getByRole('button', { name: 'Anmelden' }).click();
+  await dialog(page).getByRole('button', { name: 'Ein Kind mehr' }).click();
+  await dialog(page).getByRole('button', { name: '2 Plätze verbindlich buchen' }).click();
+  await page.getByRole('button', { name: 'Zurück zu den Terminen' }).click();
+  await k.getByRole('button', { name: 'Ändern' }).click();
+  await dialog(page).getByRole('button', { name: 'Ein Kind mehr' }).click();
+  await dialog(page).getByRole('button', { name: 'Buchung behalten, Kind auf die Warteliste' }).click();
+  await expect(page.getByRole('heading', { name: 'Buchung bleibt, Kind wartet' })).toBeVisible();
+  expect(await echt.anmeldung(eid, anna.id)).toMatchObject({ status: 'an', kids: 1, extra: 1 });
+  await page.getByRole('button', { name: 'Zurück zu den Terminen' }).click();
+
+  await karte(page, 'Vollumzug').getByRole('button', { name: 'Warteliste' }).click();
+  await dialog(page).getByRole('button', { name: 'Auf die Warteliste' }).click();
+  await page.getByRole('button', { name: 'Zurück zu den Terminen' }).click();
+
+  await reiter(page, 'Meine Fahrten').click();
+  await expect(karte(page, 'Kinderumzug')).toContainText('Bestätigt: 2 Plätze');
+  await expect(karte(page, 'Kinderumzug')).toContainText('Warteliste: 1 Kind');
+  await expect(karte(page, 'Kinderumzug')).not.toHaveClass(/dim/);
+  await expect(karte(page, 'Vollumzug')).toHaveClass(/dim/);
 });

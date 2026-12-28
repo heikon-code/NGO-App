@@ -15,18 +15,21 @@ test('ohne Schlüssel oder Absender wird nichts verschickt', async ({ db }) => {
   expect(await post(db)).toEqual([]);
 });
 
-test('Buchung, Warteliste und freier Platz lösen je eine E-Mail aus', async ({ db }) => {
+test('Buchung, Warteliste, freier Platz (an Admins) und Zuteilung lösen je eine E-Mail aus', async ({ db }) => {
   await einschalten(db);
-  const anna = await db.mitglied('Anna'), ben = await db.mitglied('Ben'), eid = await db.termin({ seats: 1, title: 'Umzug <b>' });
+  const admin = await db.admin(), anna = await db.mitglied('Anna'), ben = await db.mitglied('Ben'), eid = await db.termin({ seats: 1, title: 'Umzug <b>' });
   await db.bus(anna, eid);
   await db.bus(ben, eid);
   await db.rpc(anna, 'withdraw', { eid });
+  await db.rpc(admin, 'admin_set_signup', { eid, uid: ben, mode: 'bus', p_hin: 0, p_rueck: 3 });
   const m = await post(db);
   expect(m.map(x => [x.an, x.betreff])).toEqual([
     ['anna@beispiel.test', 'Busplatz gebucht: Umzug <b>'],
     ['ben@beispiel.test', 'Warteliste: Umzug <b>'],
-    ['ben@beispiel.test', 'Ein Busplatz ist für dich frei: Umzug <b>'],
+    ['admin@beispiel.test', 'Freier Busplatz: Umzug <b>'],
+    ['ben@beispiel.test', 'Deine Anmeldung wurde geändert: Umzug <b>'],
   ]);
+  expect(m[3].html).toContain('Du hast einen Platz im Bus');
   expect(m[0].url).toBe('https://api.brevo.com/v3/smtp/email');
   expect(m[0].html).toContain('Umzug &lt;b&gt;');
   expect(m[0].html).toContain('Einstieg: Grundschule, Oberried');

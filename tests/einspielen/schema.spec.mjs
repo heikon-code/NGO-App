@@ -54,7 +54,7 @@ test('läuft ein zweites Mal, ohne Daten zu ändern', async () => {
   const vorher = await inhalt(alle);
   await c.query(SCHEMA);
   expect(await inhalt(alle)).toEqual(vorher);
-  expect((await c.query(`select count(*)::int n from cron.job where jobname = 'angebote-ablaufen'`)).rows[0].n).toBe(1);
+  expect((await c.query(`select count(*)::int n from cron.job where jobname = 'angebote-ablaufen'`)).rows[0].n).toBe(0);
 });
 
 // Die echte Datenbank kann auf einer älteren Fassung stehen

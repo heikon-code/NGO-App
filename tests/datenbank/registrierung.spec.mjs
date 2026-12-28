@@ -23,7 +23,7 @@ test('ohne Freischaltung ist nichts sichtbar und nichts buchbar', async ({ db })
   expect((await db.als(neu, 'select * from public.events')).rows).toEqual([]);
   expect((await db.als(neu, 'select * from public.event_stats()')).rows).toEqual([]);
   await expect(db.bus(neu, eid)).rejects.toThrow('nicht_freigeschaltet');
-  for (const f of ['withdraw', 'accept_offer', 'decline_offer']) await expect(db.rpc(neu, f, { eid })).rejects.toThrow('nicht_freigeschaltet');
+  for (const f of ['withdraw', 'drop_extra']) await expect(db.rpc(neu, f, { eid })).rejects.toThrow('nicht_freigeschaltet');
 });
 
 test('Admin schaltet frei, danach klappt die Buchung', async ({ db }) => {

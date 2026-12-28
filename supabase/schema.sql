@@ -67,7 +67,7 @@ create index if not exists events_date_idx on public.events (date);
 --   an      = kommt (mit Bus, wenn hin gesetzt ist, sonst eigene Anreise)
 --   ab      = kommt nicht
 --   warte   = Warteliste für den Bus (Reihenfolge nach created_at)
---   angebot = freier Platz angeboten, 24 Stunden reserviert (offer_at)
+--   angebot = früher: automatisch angebotener Platz (wird nicht mehr verwendet)
 create table if not exists public.signups (
   event_id   bigint not null references public.events (id) on delete cascade,
   user_id    uuid   not null references public.profiles (id) on delete cascade,
@@ -86,6 +86,12 @@ create table if not exists public.signups (
 -- Zusätzliche Haltestellen pro Termin: [{"name":"Parkplatz Stegen","min":-20,"off":false}, ...]
 -- min = Minuten relativ zur Abfahrtszeit, off = ausgeblendet. Nummer = Anzahl fester Haltestellen + Position (Hin- und Rückfahrt).
 -- Einträge werden nie gelöscht, nur ausgeblendet, damit die Nummern bestehender Buchungen stimmen.
+-- Warteliste für weitere Kinder: Die Buchung (kids) bleibt fest, extra Kinder warten zusätzlich.
+-- extra_at = Zeitpunkt in der Warteschlange, extra_offer_at = früher: Platz angeboten (wird nicht mehr verwendet)
+alter table public.signups add column if not exists extra smallint not null default 0 check (extra between 0 and 8);
+alter table public.signups add column if not exists extra_at timestamptz;
+alter table public.signups add column if not exists extra_offer_at timestamptz;
+
 alter table public.events add column if not exists stops jsonb not null default '[]'::jsonb;
 alter table public.events drop constraint if exists events_stops_check;
 alter table public.events add constraint events_stops_check check (jsonb_typeof(stops) = 'array' and jsonb_array_length(stops) <= 8);
@@ -93,6 +99,21 @@ alter table public.signups drop constraint if exists signups_hin_check;
 alter table public.signups add constraint signups_hin_check check (hin between 0 and 19);
 alter table public.signups drop constraint if exists signups_rueck_check;
 alter table public.signups add constraint signups_rueck_check check (rueck between 0 and 19);
+
+-- Gäste ohne App-Konto, vom Admin für einen Termin eingetragen (nur Name, keine E-Mails)
+create table if not exists public.guests (
+  id         uuid primary key default gen_random_uuid(),
+  event_id   bigint not null references public.events(id) on delete cascade,
+  name       text not null check (length(trim(name)) between 2 and 80),
+  status     text not null check (status in ('an','warte')),
+  kids       integer not null default 0 check (kids between 0 and 8),
+  hin        smallint check (hin between 0 and 19),
+  rueck      smallint check (rueck between 0 and 19),
+  fahrt      smallint not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists guests_event on public.guests (event_id);
 
 -- Name einer Haltestelle (kind 'hin' oder 'rueck'), null wenn unbekannt
 create or replace function public.stop_name(p_stops jsonb, kind text, i int) returns text
@@ -204,38 +225,39 @@ create trigger on_auth_user_created after insert on auth.users
 -- ------------------------------------------------------------
 create or replace function public.seats_used(eid bigint, skip uuid default null) returns integer
 language sql stable security definer set search_path = '' as $$
-  select coalesce(sum(1 + kids), 0)::int from public.signups
-  where event_id = eid
-    and (skip is null or user_id <> skip)
-    and ((status = 'an' and hin is not null) or status = 'angebot');
+  select (select coalesce(sum(1 + kids + case when extra_offer_at is not null then extra else 0 end), 0)::int from public.signups
+    where event_id = eid
+      and (skip is null or user_id <> skip)
+      and ((status = 'an' and hin is not null) or status = 'angebot'))
+  + (select coalesce(sum(1 + kids), 0)::int from public.guests where event_id = eid and status = 'an' and hin is not null);
 $$;
 
 -- Bietet frei gewordene Plätze der Reihe nach der Warteliste an
-create or replace function public.promote(eid bigint) returns void
+drop function if exists public.promote(bigint);
+create or replace function public.promote(eid bigint, skip uuid default null) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   e public.events%rowtype;
   w record;
   t text;
+  fr int;
+  n int;
 begin
   select * into e from public.events where id = eid for update;  -- wie in book(): Plätze nie doppelt vergeben
   if not found or not e.bus then return; end if;
-  for w in
-    select s.user_id, s.kids, p.email, p.notify_email
-    from public.signups s join public.profiles p on p.id = s.user_id
-    where s.event_id = eid and s.status = 'warte'
-    order by s.created_at
-  loop
-    if e.seats - public.seats_used(eid) >= 1 + w.kids then
-      update public.signups set status = 'angebot', offer_at = now(), updated_at = now()
-        where event_id = eid and user_id = w.user_id;
-      t := public.html_esc(e.title) || ', ' || to_char(e.date, 'DD.MM.YYYY');
-      if w.notify_email then
-        perform public.send_mail(w.email, 'Ein Busplatz ist für dich frei: ' || e.title,
-          '<h2>Ein Platz ist frei geworden!</h2><p>Für <b>' || t || '</b> ist ein Platz im Bus für dich reserviert.</p>'
-          || '<p>Bitte nimm ihn innerhalb von <b>24 Stunden</b> in der App an oder gib ihn frei. Danach geht er an die nächste Person auf der Warteliste.</p>');
-      end if;
-    end if;
+  -- Kein automatisches Nachrücken: Plätze teilt ein Admin zu. Admins bekommen eine E-Mail,
+  -- wenn Plätze frei sind und jemand wartet.
+  fr := e.seats - public.seats_used(eid);
+  select count(*) into n from public.signups s
+    where s.event_id = eid and (s.status = 'warte' or (s.status = 'an' and s.hin is not null and s.extra > 0));
+  n := n + (select count(*) from public.guests g where g.event_id = eid and g.status = 'warte');
+  if fr < 1 or n = 0 then return; end if;
+  t := public.html_esc(e.title) || ', ' || to_char(e.date, 'DD.MM.YYYY');
+  for w in select email from public.profiles where status = 'aktiv' and approver loop
+    perform public.send_mail(w.email, 'Freier Busplatz: ' || e.title,
+      '<h2>Im Bus ist Platz frei geworden</h2><p><b>' || t || '</b>: ' || case when fr = 1 then '1 Platz ist' else fr || ' Plätze sind' end
+      || ' frei, ' || n || case when n = 1 then ' Eintrag wartet' else ' Einträge warten' end || ' auf der Warteliste.</p>'
+      || '<p>Zuteilen in der App unter Verwaltung, Termin, Reiter Warteliste.</p>');
   end loop;
 end;
 $$;
@@ -254,9 +276,13 @@ begin
   select * into p from public.profiles where id = uid;
   if not found or not p.notify_email then return; end if;
   h := public.html_esc(e.title) || ', ' || to_char(e.date, 'DD.MM.YYYY');
-  if kind = 'warte' then
+  if kind = 'warte_kind' then
+    perform public.send_mail(p.email, 'Warteliste für weiteres Kind: ' || e.title,
+      '<h2>Dein Busplatz bleibt gebucht</h2><p><b>' || h || '</b>: Für ' || case when s.extra = 1 then 'dein weiteres Kind' else 'deine ' || s.extra || ' weiteren Kinder' end
+      || ' ist gerade kein Platz frei. Wir haben ' || case when s.extra = 1 then 'es' else 'sie' end || ' auf die Warteliste gesetzt. Freie Plätze teilt der Verein zu, du bekommst dann eine E-Mail. Deine Buchung bleibt in jedem Fall bestehen.</p>');
+  elsif kind = 'warte' then
     perform public.send_mail(p.email, 'Warteliste: ' || e.title,
-      '<h2>Du stehst auf der Warteliste</h2><p>Der Bus für <b>' || h || '</b> ist voll. Wird ein Platz frei, bekommst du eine E-Mail und hast 24 Stunden Zeit, ihn anzunehmen.</p>');
+      '<h2>Du stehst auf der Warteliste</h2><p>Für den Bus zu <b>' || h || '</b> stehst du auf der Warteliste. Freie Plätze teilt der Verein zu, du bekommst dann eine E-Mail.</p>');
   else
     perform public.send_mail(p.email, 'Busplatz gebucht: ' || e.title,
       '<h2>Dein Platz im Bus ist gesichert</h2><p><b>' || h || '</b><br>Einstieg: ' || public.html_esc(coalesce(public.stop_name(e.stops, 'hin', s.hin), 'Haltestelle ' || (s.hin + 1)))
@@ -269,10 +295,12 @@ end;
 $$;
 
 -- Zu- oder Absage speichern. mode: 'bus' | 'ohne' | 'nicht'
--- Rückgabe: 'bus' | 'change' | 'warte' | 'ohne' | 'ab'
+-- Rückgabe: 'bus' | 'change' | 'warte' | 'warte_kind' | 'ohne' | 'ab'
+-- p_extra_wait: Bus voll, aber Buchung besteht: weitere Kinder auf die Warteliste setzen, Buchung bleibt
+drop function if exists public.book(bigint, text, int, int, int, int, text);
 create or replace function public.book(
   eid bigint, mode text, p_hin int default null, p_rueck int default null,
-  p_fahrt int default 0, p_kids int default 0, p_why text default ''
+  p_fahrt int default 0, p_kids int default 0, p_why text default '', p_extra_wait boolean default false
 ) returns text
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -281,6 +309,8 @@ declare
   old public.signups%rowtype;
   had_old boolean;
   kids int;
+  add_kids int;
+  others_wait boolean;
   need int;
   fr int;
   holds_old boolean;
@@ -302,13 +332,13 @@ begin
     insert into public.signups (event_id, user_id, status, kids, hin, rueck, fahrt, why)
       values (eid, uid, 'ab', 0, null, null, 0, left(coalesce(p_why,''), 200))
       on conflict (event_id, user_id) do update set status = 'ab', kids = 0, hin = null, rueck = null, fahrt = 0,
-        why = excluded.why, offer_at = null, updated_at = now();
+        why = excluded.why, offer_at = null, extra = 0, extra_at = null, extra_offer_at = null, updated_at = now();
     result := 'ab';
   elsif mode = 'ohne' then
     insert into public.signups (event_id, user_id, status, kids)
       values (eid, uid, 'an', kids)
       on conflict (event_id, user_id) do update set status = 'an', kids = excluded.kids, hin = null, rueck = null,
-        fahrt = 0, why = '', offer_at = null, updated_at = now();
+        fahrt = 0, why = '', offer_at = null, extra = 0, extra_at = null, extra_offer_at = null, updated_at = now();
     result := 'ohne';
   elsif mode = 'bus' then
     if not e.bus then raise exception 'kein_bus'; end if;
@@ -319,29 +349,48 @@ begin
     end if;
     need := 1 + kids;
     fr := e.seats - public.seats_used(eid, uid);
+    -- Wartet schon jemand, kommen neue Buchungen hinten an (Plätze teilt der Admin zu)
+    others_wait := exists (select 1 from public.signups s where s.event_id = eid and s.user_id <> uid
+      and (s.status = 'warte' or (s.status = 'an' and s.hin is not null and s.extra > 0)))
+      or exists (select 1 from public.guests g where g.event_id = eid and g.status = 'warte');
     holds_old := had_old and ((old.status = 'an' and old.hin is not null) or old.status = 'angebot');
-    if not holds_old and fr < 1 then
+    if not holds_old and (fr < 1 or others_wait) then
       -- Bus voll: auf die Warteliste (bestehender Wartelistenplatz bleibt erhalten)
       insert into public.signups (event_id, user_id, status, kids, hin, rueck, fahrt, created_at)
         values (eid, uid, 'warte', kids, p_hin, p_rueck, coalesce(p_fahrt,0), now())
         on conflict (event_id, user_id) do update set status = 'warte', kids = excluded.kids, hin = excluded.hin,
-          rueck = excluded.rueck, fahrt = excluded.fahrt, why = '', offer_at = null, updated_at = now(),
+          rueck = excluded.rueck, fahrt = excluded.fahrt, why = '', offer_at = null, extra = 0, extra_at = null, extra_offer_at = null, updated_at = now(),
           created_at = case when public.signups.status = 'warte' then public.signups.created_at else now() end;
       result := 'warte';
     else
-      if need > fr then raise exception 'zu_wenig_plaetze'; end if;
-      insert into public.signups (event_id, user_id, status, kids, hin, rueck, fahrt)
-        values (eid, uid, 'an', kids, p_hin, p_rueck, coalesce(p_fahrt,0))
-        on conflict (event_id, user_id) do update set status = 'an', kids = excluded.kids, hin = excluded.hin,
-          rueck = excluded.rueck, fahrt = excluded.fahrt, why = '', offer_at = null, updated_at = now();
-      result := case when had_old and old.status = 'an' and old.hin is not null then 'change' else 'bus' end;
+      if (need > fr or (others_wait and kids > old.kids)) and coalesce(p_extra_wait, false) and had_old and old.status = 'an'
+         and old.hin is not null and kids > old.kids and 1 + old.kids <= fr then
+        -- Buchung bleibt mit den bisherigen Kindern, die weiteren Kinder warten hinten in der Schlange
+        add_kids := kids - old.kids;
+        update public.signups set hin = p_hin, rueck = p_rueck, fahrt = coalesce(p_fahrt,0), why = '',
+          extra = add_kids,
+          extra_at = case when old.extra > 0 then old.extra_at else now() end,
+          extra_offer_at = case when old.extra_offer_at is not null and old.extra = add_kids then old.extra_offer_at else null end,
+          updated_at = now()
+        where event_id = eid and user_id = uid;
+        result := 'warte_kind';
+      else
+        if need > fr then raise exception 'zu_wenig_plaetze'; end if;
+        if others_wait and holds_old and kids > old.kids then raise exception 'warteliste_zuerst'; end if;
+        insert into public.signups (event_id, user_id, status, kids, hin, rueck, fahrt)
+          values (eid, uid, 'an', kids, p_hin, p_rueck, coalesce(p_fahrt,0))
+          on conflict (event_id, user_id) do update set status = 'an', kids = excluded.kids, hin = excluded.hin,
+            rueck = excluded.rueck, fahrt = excluded.fahrt, why = '', offer_at = null,
+            extra = 0, extra_at = null, extra_offer_at = null, updated_at = now();
+        result := case when had_old and old.status = 'an' and old.hin is not null then 'change' else 'bus' end;
+      end if;
     end if;
   else
     raise exception 'unbekannter_modus';
   end if;
 
   perform public.promote(eid);
-  if result in ('bus','change','warte') then
+  if result in ('bus','change','warte','warte_kind') then
     perform public.mail_booking(eid, uid, result);
   end if;
   return result;
@@ -359,26 +408,7 @@ begin
 end;
 $$;
 
-create or replace function public.accept_offer(eid bigint) returns void
-language plpgsql security definer set search_path = '' as $$
-begin
-  if not public.me_active() then raise exception 'nicht_freigeschaltet'; end if;
-  update public.signups set status = 'an', offer_at = null, updated_at = now()
-    where event_id = eid and user_id = auth.uid() and status = 'angebot' and offer_at > now() - interval '24 hours';
-  if not found then raise exception 'angebot_abgelaufen'; end if;
-  perform public.mail_booking(eid, auth.uid(), 'bus');
-end;
-$$;
 
-create or replace function public.decline_offer(eid bigint) returns void
-language plpgsql security definer set search_path = '' as $$
-begin
-  if not public.me_active() then raise exception 'nicht_freigeschaltet'; end if;
-  perform 1 from public.events where id = eid for update;
-  delete from public.signups where event_id = eid and user_id = auth.uid() and status = 'angebot';
-  perform public.promote(eid);
-end;
-$$;
 
 -- Hält fest, wann jemand eine Zusage zurückgenommen hat (Absage oder Antwort gelöscht)
 create or replace function public.track_cancellation() returns trigger
@@ -402,20 +432,142 @@ drop trigger if exists signups_track_cancellation on public.signups;
 create trigger signups_track_cancellation after insert or update or delete on public.signups
   for each row execute function public.track_cancellation();
 
--- Nicht angenommene Angebote nach 24 Stunden weitergeben (läuft alle 10 Minuten)
-create or replace function public.expire_offers() returns void
+
+-- Admin trägt einen Gast ohne Konto ein oder ändert ihn. mode 'bus' | 'ohne' | 'warte' | 'nicht' (= löschen)
+create or replace function public.admin_set_guest(eid bigint, gid uuid, p_name text, mode text, p_kids int default 0,
+  p_hin int default null, p_rueck int default null, p_fahrt int default 0) returns uuid
 language plpgsql security definer set search_path = '' as $$
-declare eid bigint;
+declare
+  e public.events%rowtype;
+  old public.guests%rowtype;
+  k int;
+  h int;
+  new_id uuid := gid;
 begin
-  for eid in
-    select distinct event_id from public.signups where status = 'angebot' and offer_at <= now() - interval '24 hours' order by event_id
-  loop
-    perform 1 from public.events where id = eid for update;
-    delete from public.signups where event_id = eid and status = 'angebot' and offer_at <= now() - interval '24 hours';
-    perform public.promote(eid);
-  end loop;
+  if not public.me_approver() then raise exception 'keine_berechtigung'; end if;
+  select * into e from public.events where events.id = eid for update;
+  if not found then raise exception 'termin_unbekannt'; end if;
+  if gid is not null then
+    select * into old from public.guests g where g.id = gid and g.event_id = eid;
+    if not found then raise exception 'nicht_gefunden'; end if;
+  end if;
+  if mode = 'nicht' then
+    delete from public.guests g where g.id = gid;
+    return null;
+  end if;
+  if length(trim(coalesce(p_name, ''))) < 2 then raise exception 'name_fehlt'; end if;
+  k := case when e.kids then greatest(0, least(8, coalesce(p_kids, 0))) else 0 end;
+  h := case when mode = 'ohne' then null else coalesce(p_hin, old.hin, 0) end;
+  if mode in ('bus','warte') then
+    if not e.bus then raise exception 'kein_bus'; end if;
+    if not (public.stop_ok(e.stops, 'hin', h) or old.hin = h)
+       or (p_rueck is not null and not (public.stop_ok(e.stops, 'rueck', p_rueck) or old.rueck = p_rueck)) then
+      raise exception 'haltestelle_unbekannt';
+    end if;
+  elsif mode <> 'ohne' then
+    raise exception 'unbekannter_modus';
+  end if;
+  if mode = 'bus' and 1 + k > e.seats - public.seats_used(eid) + coalesce(case when old.status = 'an' and old.hin is not null then 1 + old.kids end, 0) then
+    raise exception 'zu_wenig_plaetze';
+  end if;
+  if gid is null then
+    insert into public.guests (event_id, name, status, kids, hin, rueck, fahrt)
+      values (eid, left(trim(p_name), 80), case when mode = 'warte' then 'warte' else 'an' end, k, h,
+        case when mode = 'ohne' then null else p_rueck end, coalesce(p_fahrt, 0))
+      returning guests.id into new_id;
+  else
+    update public.guests g set name = left(trim(p_name), 80), status = case when mode = 'warte' then 'warte' else 'an' end,
+      kids = k, hin = h, rueck = case when mode = 'ohne' then null else p_rueck end, fahrt = coalesce(p_fahrt, 0),
+      created_at = case when mode = 'warte' and g.status = 'warte' then g.created_at else now() end, updated_at = now()
+    where g.id = gid;
+  end if;
+  return new_id;
 end;
 $$;
+
+create or replace function public.drop_extra(eid bigint) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.me_active() then raise exception 'nicht_freigeschaltet'; end if;
+  perform 1 from public.events where id = eid for update;
+  update public.signups set extra = 0, extra_at = null, extra_offer_at = null, updated_at = now()
+    where event_id = eid and user_id = auth.uid() and extra > 0;
+  perform public.promote(eid);
+end;
+$$;
+
+-- Admin ändert die Anmeldung eines Mitglieds: mode 'bus' | 'ohne' (fährt privat) | 'warte' | 'nicht' (abmelden)
+-- Die Kindergrenze aus dem Profil gilt hier nicht (der Admin entscheidet), die Platzzahl des Busses schon.
+create or replace function public.admin_set_signup(eid bigint, uid uuid, mode text, p_kids int default 0,
+  p_hin int default null, p_rueck int default null, p_fahrt int default 0) returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  e public.events%rowtype;
+  old public.signups%rowtype;
+  p public.profiles%rowtype;
+  k int;
+  h int;
+  txt text;
+begin
+  if not public.me_approver() then raise exception 'keine_berechtigung'; end if;
+  select * into e from public.events where id = eid for update;
+  if not found then raise exception 'termin_unbekannt'; end if;
+  select * into p from public.profiles where id = uid and status = 'aktiv';
+  if not found then raise exception 'nicht_gefunden'; end if;
+  select * into old from public.signups where event_id = eid and user_id = uid;
+  k := case when e.kids then greatest(0, least(8, coalesce(p_kids, 0))) else 0 end;
+  h := coalesce(p_hin, old.hin, 0);
+  if mode in ('bus','warte') then
+    if not e.bus then raise exception 'kein_bus'; end if;
+    if not (public.stop_ok(e.stops, 'hin', h) or old.hin = h)
+       or (p_rueck is not null and not (public.stop_ok(e.stops, 'rueck', p_rueck) or old.rueck = p_rueck)) then
+      raise exception 'haltestelle_unbekannt';
+    end if;
+  end if;
+  if mode = 'bus' then
+    if 1 + k > e.seats - public.seats_used(eid, uid) then raise exception 'zu_wenig_plaetze'; end if;
+    insert into public.signups (event_id, user_id, status, kids, hin, rueck, fahrt)
+      values (eid, uid, 'an', k, h, p_rueck, coalesce(p_fahrt, 0))
+      on conflict (event_id, user_id) do update set status = 'an', kids = excluded.kids, hin = excluded.hin,
+        rueck = excluded.rueck, fahrt = excluded.fahrt, why = '', offer_at = null,
+        extra = 0, extra_at = null, extra_offer_at = null, updated_at = now();
+    txt := 'Du hast einen Platz im Bus' || case when k > 0 then ' mit ' || k || case when k = 1 then ' Kind' else ' Kindern' end else '' end
+      || '. Einstieg: ' || public.html_esc(coalesce(public.stop_name(e.stops, 'hin', h), 'Haltestelle ' || (h + 1))) || '.';
+  elsif mode = 'ohne' then
+    insert into public.signups (event_id, user_id, status, kids)
+      values (eid, uid, 'an', k)
+      on conflict (event_id, user_id) do update set status = 'an', kids = excluded.kids, hin = null, rueck = null,
+        fahrt = 0, why = '', offer_at = null, extra = 0, extra_at = null, extra_offer_at = null, updated_at = now();
+    txt := 'Du bist dabei und fährst privat (ohne Bus).';
+  elsif mode = 'warte' then
+    insert into public.signups (event_id, user_id, status, kids, hin, rueck, fahrt, created_at)
+      values (eid, uid, 'warte', k, h, p_rueck, coalesce(p_fahrt, 0), now())
+      on conflict (event_id, user_id) do update set status = 'warte', kids = excluded.kids, hin = excluded.hin,
+        rueck = excluded.rueck, fahrt = excluded.fahrt, why = '', offer_at = null,
+        extra = 0, extra_at = null, extra_offer_at = null, updated_at = now(),
+        created_at = case when public.signups.status = 'warte' then public.signups.created_at else now() end;
+    txt := 'Du stehst auf der Warteliste für den Bus' || case when k > 0 then ' (mit ' || k || case when k = 1 then ' Kind)' else ' Kindern)' end else '' end
+      || '. Wird ein Platz frei, bekommst du eine E-Mail.';
+  elsif mode = 'nicht' then
+    insert into public.signups (event_id, user_id, status, kids, hin, rueck, fahrt, why)
+      values (eid, uid, 'ab', 0, null, null, 0, 'vom Admin abgemeldet')
+      on conflict (event_id, user_id) do update set status = 'ab', kids = 0, hin = null, rueck = null, fahrt = 0,
+        why = 'vom Admin abgemeldet', offer_at = null, extra = 0, extra_at = null, extra_offer_at = null, updated_at = now();
+    -- zählt nicht als eigene Abmeldung des Mitglieds
+    delete from public.cancellations where event_id = eid and user_id = uid;
+    txt := 'Du bist für diesen Termin abgemeldet.';
+  else
+    raise exception 'unbekannter_modus';
+  end if;
+  if p.notify_email then
+    perform public.send_mail(p.email, 'Deine Anmeldung wurde geändert: ' || e.title,
+      '<h2>Deine Anmeldung wurde geändert</h2><p><b>' || public.html_esc(e.title) || ', ' || to_char(e.date, 'DD.MM.YYYY') || '</b></p><p>'
+      || txt || '</p><p>Die Änderung hat ein Admin des Vereins vorgenommen. Bei Fragen melde dich beim Verein.</p>');
+  end if;
+  return mode;
+end;
+$$;
+
 
 -- Mehr Plätze im Bus: Warteliste sofort nachrücken lassen
 create or replace function public.events_after_update() returns trigger
@@ -435,6 +587,10 @@ begin
   if new.stops is distinct from old.stops and exists (
     select 1 from public.signups s where s.event_id = new.id and s.status in ('an','warte','angebot')
       and ((s.hin is not null and public.stop_name(old.stops,'hin',s.hin) is not null and not public.stop_ok(new.stops,'hin',s.hin))
+        or (s.rueck is not null and public.stop_name(old.stops,'rueck',s.rueck) is not null and not public.stop_ok(new.stops,'rueck',s.rueck))))
+     or new.stops is distinct from old.stops and exists (
+    select 1 from public.guests s where s.event_id = new.id
+      and ((s.hin is not null and public.stop_name(old.stops,'hin',s.hin) is not null and not public.stop_ok(new.stops,'hin',s.hin))
         or (s.rueck is not null and public.stop_name(old.stops,'rueck',s.rueck) is not null and not public.stop_ok(new.stops,'rueck',s.rueck)))) then
     raise exception 'haltestelle_belegt';
   end if;
@@ -449,24 +605,31 @@ create trigger events_seats_changed after update on public.events
   for each row execute function public.events_after_update();
 
 -- Zahlen pro Termin für alle Mitglieder (ohne Namen)
+drop function if exists public.event_stats();
 create or replace function public.event_stats()
-returns table (event_id bigint, used int, an int, ab int, warte int, angebot int, kids int, bus int, members int, my_wait_pos int)
+returns table (event_id bigint, used int, an int, ab int, warte int, angebot int, kids int, bus int, members int, my_wait_pos int, extra_warte int)
 language sql stable security definer set search_path = '' as $$
   with m as (select count(*)::int n from public.profiles where status = 'aktiv'),
   w as (
-    select s.event_id, s.user_id, row_number() over (partition by s.event_id order by s.created_at)::int pos
-    from public.signups s where s.status = 'warte'
+    select q.event_id, q.user_id, row_number() over (partition by q.event_id order by q.k)::int pos from (
+      select s.event_id, s.user_id, s.created_at k from public.signups s where s.status = 'warte'
+      union all
+      select s.event_id, s.user_id, s.extra_at from public.signups s where s.status = 'an' and s.extra > 0 and s.extra_offer_at is null
+      union all
+      select g.event_id, null, g.created_at from public.guests g where g.status = 'warte'
+    ) q
   )
   select e.id,
     public.seats_used(e.id),
-    count(*) filter (where s.status = 'an')::int,
+    (count(*) filter (where s.status = 'an') + (select count(*) from public.guests g where g.event_id = e.id and g.status = 'an'))::int,
     count(*) filter (where s.status = 'ab')::int,
-    count(*) filter (where s.status = 'warte')::int,
+    (count(*) filter (where s.status = 'warte') + (select count(*) from public.guests g where g.event_id = e.id and g.status = 'warte'))::int,
     count(*) filter (where s.status = 'angebot')::int,
-    coalesce(sum(s.kids) filter (where s.status = 'an'), 0)::int,
-    count(*) filter (where s.status = 'an' and s.hin is not null)::int,
+    (coalesce(sum(s.kids) filter (where s.status = 'an'), 0) + (select coalesce(sum(g.kids), 0) from public.guests g where g.event_id = e.id and g.status = 'an'))::int,
+    (count(*) filter (where s.status = 'an' and s.hin is not null) + (select count(*) from public.guests g where g.event_id = e.id and g.status = 'an' and g.hin is not null))::int,
     (select n from m),
-    (select pos from w where w.event_id = e.id and w.user_id = auth.uid())
+    (select pos from w where w.event_id = e.id and w.user_id = auth.uid()),
+    count(*) filter (where s.status = 'an' and s.extra > 0 and s.extra_offer_at is null)::int
   from public.events e left join public.signups s on s.event_id = e.id
   where public.me_active()
   group by e.id;
@@ -596,6 +759,7 @@ begin
   delete from public.signups s using public.events e where e.id = s.event_id and e.date < before;
   get diagnostics n = row_count;
   delete from public.cancellations c using public.events e where e.id = c.event_id and e.date < before;
+  delete from public.guests g using public.events e where e.id = g.event_id and e.date < before;
   return n;
 end;
 $$;
@@ -669,6 +833,7 @@ alter table public.profiles enable row level security;
 alter table public.events   enable row level security;
 alter table public.signups  enable row level security;
 alter table public.member_list enable row level security;
+alter table public.guests enable row level security;
 alter table public.cancellations enable row level security;
 
 revoke all on public.settings from anon, authenticated;
@@ -676,6 +841,8 @@ revoke all on public.profiles from anon, authenticated;
 revoke all on public.events   from anon, authenticated;
 revoke all on public.signups  from anon, authenticated;
 revoke all on public.member_list from anon, authenticated;
+revoke all on public.guests from anon, authenticated;
+grant select on public.guests to authenticated;
 revoke all on public.cancellations from anon, authenticated;
 
 grant select on public.profiles to authenticated;
@@ -704,6 +871,10 @@ drop policy if exists signups_select on public.signups;
 create policy signups_select on public.signups for select to authenticated
   using (user_id = auth.uid() or public.me_resp());
 
+-- Gäste: Namen sehen nur Verantwortliche, geändert wird nur über admin_set_guest
+drop policy if exists guests_select on public.guests;
+create policy guests_select on public.guests for select to authenticated using (public.me_resp());
+
 -- Abmeldungen: nur Admins. Jedes Mitglied darf die eigenen Einträge abrufen (Auskunftsrecht)
 drop policy if exists cancellations_select on public.cancellations;
 create policy cancellations_select on public.cancellations for select to authenticated
@@ -711,10 +882,11 @@ create policy cancellations_select on public.cancellations for select to authent
 
 -- Funktionen: nur angemeldete Nutzer dürfen sie aufrufen, interne gar nicht
 revoke execute on all functions in schema public from public, anon;
-grant execute on function public.book(bigint, text, int, int, int, int, text) to authenticated;
+grant execute on function public.book(bigint, text, int, int, int, int, text, boolean) to authenticated;
+grant execute on function public.admin_set_signup(bigint, uuid, text, int, int, int, int) to authenticated;
+grant execute on function public.admin_set_guest(bigint, uuid, text, text, int, int, int, int) to authenticated;
+grant execute on function public.drop_extra(bigint) to authenticated;
 grant execute on function public.withdraw(bigint) to authenticated;
-grant execute on function public.accept_offer(bigint) to authenticated;
-grant execute on function public.decline_offer(bigint) to authenticated;
 grant execute on function public.event_stats() to authenticated;
 grant execute on function public.complete_registration(text, text, int) to authenticated;
 grant execute on function public.approve_member(uuid, text) to authenticated;
@@ -734,13 +906,17 @@ revoke execute on function public.events_check_stops() from authenticated;
 revoke execute on function public.stop_name(jsonb, text, int) from authenticated;
 revoke execute on function public.stop_ok(jsonb, text, int) from authenticated;
 revoke execute on function public.send_mail(text, text, text) from authenticated;
-revoke execute on function public.promote(bigint) from authenticated;
-revoke execute on function public.expire_offers() from authenticated;
+revoke execute on function public.promote(bigint, uuid) from authenticated;
 revoke execute on function public.seats_used(bigint, uuid) from authenticated;
 revoke execute on function public.mail_booking(bigint, uuid, text) from authenticated;
 
 -- ------------------------------------------------------------
--- Zeitplan: abgelaufene Angebote alle 10 Minuten weitergeben
+-- Frühere automatische Angebote abschaffen (Plätze teilt jetzt der Admin zu)
 -- ------------------------------------------------------------
 select cron.unschedule(jobid) from cron.job where jobname = 'angebote-ablaufen';
-select cron.schedule('angebote-ablaufen', '*/10 * * * *', 'select public.expire_offers()');
+update public.signups set status = 'warte', offer_at = null, updated_at = now() where status = 'angebot';
+update public.signups set extra_offer_at = null where extra_offer_at is not null;
+drop function if exists public.accept_offer(bigint);
+drop function if exists public.decline_offer(bigint);
+drop function if exists public.accept_extra(bigint);
+drop function if exists public.expire_offers();

@@ -223,3 +223,8 @@ dl.facts2 dd{margin:0}
 .cancels td.n small{font-weight:400}
 @media(max-width:480px){.seg.vt{gap:0}.seg.vt button{font-size:13px;padding:0 3px}}
 @media(max-width:380px){.seg.vt button{font-size:12.5px}}
+
+/* Meine Fahrten: nur auf der Warteliste = ausgegraut, bleibt lesbar und bedienbar */
+.ev.dim{background:#f1f1ec;box-shadow:none;border:1px dashed #c9c9bd}
+.ev.dim .hd,.ev.dim .facts{opacity:.55;filter:grayscale(1)}
+.band .xw{color:var(--waitink);font-weight:600}
