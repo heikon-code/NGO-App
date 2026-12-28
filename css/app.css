@@ -55,7 +55,7 @@ button{cursor:pointer}
 .date small{display:block;font-size:12px;font-weight:600;color:var(--lime)}
 .date b{display:block;font:700 28px/1 "Barlow Condensed",sans-serif}
 .date span{font-size:12px}
-.date.must{background:var(--lime);color:var(--ink)}.date.must small{color:var(--ink);font-weight:700}
+.date.own{background:var(--lime);color:var(--ink)}.date.own small{color:var(--ink);font-weight:700}
 .ev .bd{flex:1}
 .ev h3{font-size:21px}
 .sub{font-size:13.5px;color:var(--mute)}

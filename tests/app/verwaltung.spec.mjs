@@ -143,3 +143,12 @@ test('Admin trägt eine Person ohne Konto ein und ändert ein Mitglied direkt in
   await expect(page.getByRole('status')).toContainText('Anna Muster: gespeichert');
   expect(await echt.anmeldung(eid, anna.id)).toMatchObject({ status: 'an', hin: null });
 });
+
+test('helles Datumsfeld nur bei eigenen Veranstaltungen im Ort, Pflicht allein reicht nicht', async ({ page, echt }) => {
+  const anna = await echt.konto('Anna Muster');
+  await echt.termin({ title: 'Heimumzug', place: 'Oberried, Dorfplatz', pflicht: false });
+  await echt.termin({ title: 'Auswärtsumzug', place: 'Kirchzarten', pflicht: true });
+  await anmelden(page, anna);
+  await expect(karte(page, 'Heimumzug').locator('.date')).toHaveClass(/\bown\b/);
+  await expect(karte(page, 'Auswärtsumzug').locator('.date')).not.toHaveClass(/\bown\b/);
+});

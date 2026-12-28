@@ -59,6 +59,16 @@ test('wartendes Kind bekommt einen Platz: E-Mail ans Mitglied', async ({ db }) =
   ]);
 });
 
+test('Admin ändert nur die Haltestelle, während ein Kind wartet: keine E-Mail', async ({ db }) => {
+  await einschalten(db);
+  const admin = await db.admin(), anna = await db.mitglied('Anna'), ben = await db.mitglied('Ben'), eid = await db.termin({ seats: 2 });
+  await db.bus(anna, eid);
+  await db.bus(ben, eid);
+  expect(await db.bus(anna, eid, { p_kids: 1, p_extra_wait: true })).toBe('warte_kind');
+  await db.rpc(admin, 'admin_set_signup', { eid, uid: anna, mode: 'bus', p_kids: 0, p_hin: 1, p_rueck: 3 });
+  expect(await post(db)).toEqual([]);
+});
+
 test('wer E-Mails abbestellt hat, bekommt beim Nachrücken keine', async ({ db }) => {
   await einschalten(db);
   const admin = await db.admin(), anna = await db.mitglied('Anna', { notify: false }), eid = await db.termin({ seats: 0 });
