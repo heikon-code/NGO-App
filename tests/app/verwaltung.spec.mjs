@@ -167,3 +167,17 @@ test('Filter „Für Hästräger“ und „Für Guggis“ stehen allen zur Verf�
   await expect(karte(page, 'Hästreffen')).toBeVisible();
   await expect(karte(page, 'Guggitreffen')).toHaveCount(0);
 });
+
+test('Suche in der Teilnehmerliste eines Termins', async ({ page, echt }) => {
+  const heidi = await admin(echt), anna = await echt.konto('Anna Muster'), ben = await echt.konto('Ben Beispiel');
+  const eid = await echt.termin({ title: 'Suchumzug', seats: 10 });
+  for (const k of [anna, ben]) await (await echt.verbindung(k)).rpc('book', { eid: Number(eid), mode: 'bus', p_hin: 0, p_rueck: 3 });
+  await anmelden(page, heidi);
+  await reiter(page, 'Verwaltung').click();
+  await page.getByRole('button', { name: /Suchumzug/ }).click();
+  await page.getByRole('button', { name: 'Teilnehmer' }).click();
+  await page.getByLabel('Suchen').pressSequentially('ben');
+  await expect(page.locator('#app')).toContainText('Ben Beispiel');
+  await expect(page.locator('#app')).not.toContainText('Anna Muster');
+  await expect(page.locator('#app')).toContainText('1 von 2 Personen');
+});
