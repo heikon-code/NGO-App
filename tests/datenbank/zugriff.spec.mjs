@@ -1,7 +1,7 @@
 // Wer darf was sehen und ändern? Geprüft wird mit den echten Datenbankrechten der App.
 import { expect, test } from '../hilfe/db.mjs';
 
-const TABELLEN = ['settings', 'profiles', 'events', 'signups', 'member_list', 'cancellations'];
+const TABELLEN = ['settings', 'profiles', 'events', 'signups', 'member_list', 'cancellations', 'guests'];
 
 async function verein(db) {
   const admin = await db.admin(), chef = await db.verantwortlich(), anna = await db.mitglied('Anna'), ben = await db.mitglied('Ben');
@@ -106,7 +106,7 @@ test('jede Tabelle hat Zugriffsregeln, jede Funktion ist bewusst freigegeben', a
   const frei = rolle => db.zeilen(`select distinct proname from pg_proc where pronamespace = 'public'::regnamespace
     and prorettype <> 'trigger'::regtype and has_function_privilege($1, oid, 'execute') order by 1`, [rolle]).then(z => z.map(x => x.proname));
   expect(await frei('anon')).toEqual([]);
-  expect(await frei('authenticated')).toEqual(['accept_offer', 'approve_member', 'book', 'clear_season', 'complete_registration', 'decline_offer',
-    'delete_me', 'delete_member', 'event_stats', 'html_esc', 'me_active', 'me_approver', 'me_resp', 'member_list_clear', 'member_list_count',
+  expect(await frei('authenticated')).toEqual(['admin_set_guest', 'admin_set_signup', 'approve_member', 'book', 'clear_season', 'complete_registration',
+    'delete_me', 'delete_member', 'drop_extra', 'event_stats', 'html_esc', 'me_active', 'me_approver', 'me_resp', 'member_list_clear', 'member_list_count',
     'member_list_import', 'reject_member', 'set_member', 'withdraw']);
 });

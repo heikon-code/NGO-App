@@ -39,49 +39,55 @@ test('mehr Kinder als freie Plätze geht nicht, die alte Buchung bleibt', async 
   expect(await db.anmeldung(eid, anna)).toMatchObject({ status: 'an', kids: 0 });
 });
 
-test('voller Bus: Warteliste, Angebot, Annahme', async ({ db }) => {
-  const [anna, ben] = [await db.mitglied('Anna'), await db.mitglied('Ben')], eid = await db.termin({ seats: 1 });
+test('voller Bus: Warteliste, kein automatisches Nachrücken, Admin teilt zu', async ({ db }) => {
+  const admin = await db.admin(), [anna, ben] = [await db.mitglied('Anna'), await db.mitglied('Ben')], eid = await db.termin({ seats: 1 });
   await db.bus(anna, eid);
   expect(await db.bus(ben, eid)).toBe('warte');
   expect(await db.belegt(eid)).toBe(1);
   await db.rpc(anna, 'withdraw', { eid });
-  expect((await db.anmeldung(eid, ben)).status).toBe('angebot');
-  expect(await db.belegt(eid), 'der angebotene Platz ist reserviert').toBe(1);
-  expect(await db.bus(anna, eid), 'niemand kann ihn wegschnappen').toBe('warte');
-  await db.rpc(ben, 'accept_offer', { eid });
-  expect((await db.anmeldung(eid, ben)).status).toBe('an');
+  expect((await db.anmeldung(eid, ben)).status, 'kein automatisches Nachrücken').toBe('warte');
+  expect(await db.belegt(eid)).toBe(0);
+  expect(await db.bus(anna, eid), 'solange jemand wartet, kommt man hinten an').toBe('warte');
+  expect(await db.rpc(admin, 'admin_set_signup', { eid, uid: ben, mode: 'bus', p_kids: 0, p_hin: 0, p_rueck: 3 })).toBe('bus');
+  expect(await db.anmeldung(eid, ben)).toMatchObject({ status: 'an', hin: 0 });
+  await expect(db.rpc(admin, 'admin_set_signup', { eid, uid: anna, mode: 'bus', p_hin: 0 })).rejects.toThrow('zu_wenig_plaetze');
 });
 
-test('freigegebenes Angebot geht an die nächste Person', async ({ db }) => {
-  const [anna, ben, cem] = [await db.mitglied('Anna'), await db.mitglied('Ben'), await db.mitglied('Cem')], eid = await db.termin({ seats: 1 });
+test('wartet niemand, kann man einen freien Platz direkt buchen', async ({ db }) => {
+  const [anna, ben] = [await db.mitglied('Anna'), await db.mitglied('Ben')], eid = await db.termin({ seats: 1 });
   await db.bus(anna, eid);
-  await db.bus(ben, eid);
-  await db.c.query(`update public.signups set created_at = now() - interval '1 hour' where user_id = $1`, [ben]);
-  await db.bus(cem, eid);
-  await db.rpc(anna, 'book', { eid, mode: 'nicht' });
-  expect((await db.anmeldung(eid, ben)).status).toBe('angebot');
-  expect((await db.anmeldung(eid, cem)).status).toBe('warte');
-  await db.rpc(ben, 'decline_offer', { eid });
-  expect(await db.anmeldung(eid, ben)).toBeUndefined();
-  expect((await db.anmeldung(eid, cem)).status).toBe('angebot');
-});
-
-test('Angebot verfällt nach 24 Stunden und geht weiter', async ({ db }) => {
-  const [anna, ben, cem] = [await db.mitglied('Anna'), await db.mitglied('Ben'), await db.mitglied('Cem')], eid = await db.termin({ seats: 1 });
-  await db.bus(anna, eid);
-  await db.bus(ben, eid);
-  await db.c.query(`update public.signups set created_at = now() - interval '1 hour' where user_id = $1`, [ben]);
-  await db.bus(cem, eid);
   await db.rpc(anna, 'withdraw', { eid });
-  const alter = h => db.c.query(`update public.signups set offer_at = now() - $2::interval where user_id = $1`, [ben, h + ' hours']);
-  await alter(23);
-  await db.c.query('select public.expire_offers()');
-  expect((await db.anmeldung(eid, ben)).status, 'nach 23 Stunden noch gültig').toBe('angebot');
-  await alter(25);
-  await expect(db.rpc(ben, 'accept_offer', { eid })).rejects.toThrow('angebot_abgelaufen');
-  await db.c.query('select public.expire_offers()');
-  expect(await db.anmeldung(eid, ben)).toBeUndefined();
-  expect((await db.anmeldung(eid, cem)).status).toBe('angebot');
+  expect(await db.bus(ben, eid)).toBe('bus');
+});
+
+test('nur Admins teilen zu und bearbeiten Anmeldungen', async ({ db }) => {
+  const chef = await db.verantwortlich(), anna = await db.mitglied('Anna'), ben = await db.mitglied('Ben'), eid = await db.termin();
+  for (const wer of [chef, anna]) await expect(db.rpc(wer, 'admin_set_signup', { eid, uid: ben, mode: 'bus', p_hin: 0 })).rejects.toThrow('keine_berechtigung');
+});
+
+test('Admin: Kinder, fährt privat, Warteliste; Kindergrenze gilt für den Admin nicht', async ({ db }) => {
+  const admin = await db.admin(), anna = await db.mitglied('Anna', { kids: 1 }), eid = await db.termin({ seats: 10 });
+  await db.rpc(admin, 'admin_set_signup', { eid, uid: anna, mode: 'bus', p_kids: 3, p_hin: 1, p_rueck: 2 });
+  expect(await db.anmeldung(eid, anna)).toMatchObject({ status: 'an', kids: 3, hin: 1, rueck: 2 });
+  expect(await db.belegt(eid)).toBe(4);
+  await db.rpc(admin, 'admin_set_signup', { eid, uid: anna, mode: 'ohne', p_kids: 2 });
+  expect(await db.anmeldung(eid, anna)).toMatchObject({ status: 'an', kids: 2, hin: null });
+  await db.rpc(admin, 'admin_set_signup', { eid, uid: anna, mode: 'warte', p_kids: 0, p_hin: 0 });
+  expect((await db.anmeldung(eid, anna)).status).toBe('warte');
+  expect(await db.belegt(eid)).toBe(0);
+  expect(await db.wert('select count(*)::int from public.cancellations where event_id = $1', [eid]), 'keine Abmeldung').toBe(0);
+});
+
+test('Warteliste: Reihenfolge bleibt beim Bearbeiten erhalten', async ({ db }) => {
+  const admin = await db.admin(), [anna, ben, cem] = [await db.mitglied('Anna'), await db.mitglied('Ben'), await db.mitglied('Cem')], eid = await db.termin({ seats: 1 });
+  await db.bus(anna, eid);
+  await db.bus(ben, eid);
+  await db.c.query(`update public.signups set created_at = now() - interval '2 hours' where user_id = $1`, [ben]);
+  await db.bus(cem, eid);
+  const vorher = (await db.anmeldung(eid, ben)).created_at;
+  await db.rpc(admin, 'admin_set_signup', { eid, uid: ben, mode: 'warte', p_kids: 2, p_hin: 1 });
+  expect((await db.anmeldung(eid, ben)).created_at).toEqual(vorher);
+  expect((await db.als(cem, 'select my_wait_pos from public.event_stats() where event_id = $1', [eid])).rows[0].my_wait_pos).toBe(2);
 });
 
 test('erneutes Speichern kostet den Platz in der Warteliste nicht', async ({ db }) => {
@@ -94,20 +100,14 @@ test('erneutes Speichern kostet den Platz in der Warteliste nicht', async ({ db 
   expect(await db.anmeldung(eid, ben)).toMatchObject({ hin: 2, created_at: vorher });
 });
 
-test('mehr Plätze im Bus: Warteliste rückt sofort nach', async ({ db }) => {
+test('mehr Plätze oder gelöschtes Mitglied: niemand rückt automatisch nach', async ({ db }) => {
   const chef = await db.verantwortlich(), [anna, ben] = [await db.mitglied('Anna'), await db.mitglied('Ben')], eid = await db.termin({ seats: 1 });
   await db.bus(anna, eid);
   await db.bus(ben, eid);
   await db.als(chef, 'update public.events set seats = 2 where id = $1', [eid]);
-  expect((await db.anmeldung(eid, ben)).status).toBe('angebot');
-});
-
-test('gelöschtes Mitglied macht seinen Platz frei', async ({ db }) => {
-  const chef = await db.verantwortlich(), [anna, ben] = [await db.mitglied('Anna'), await db.mitglied('Ben')], eid = await db.termin({ seats: 1 });
-  await db.bus(anna, eid);
-  await db.bus(ben, eid);
+  expect((await db.anmeldung(eid, ben)).status).toBe('warte');
   await db.rpc(chef, 'delete_member', { uid: anna });
-  expect((await db.anmeldung(eid, ben)).status).toBe('angebot');
+  expect((await db.anmeldung(eid, ben)).status).toBe('warte');
 });
 
 test('Zahlen pro Termin stimmen', async ({ db }) => {

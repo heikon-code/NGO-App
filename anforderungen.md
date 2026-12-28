@@ -9,14 +9,16 @@
 - Anmeldung ohne Bus ("Ich komme ohne Bus" oder "Ich komme nicht") ist auch möglich.
 - Die Busplätze legt der Admin pro Veranstaltung fest.
 - Kinder können mit angemeldet werden, jedes Kind zählt als eigener Platz.
-- Warteliste: Ist der Bus voll, kann man sich auf die Warteliste setzen. Wird ein Platz frei, bekommt die erste Person ein Angebot und hat 1 Tag Zeit, es anzunehmen oder freizugeben. Danach geht es an die nächste Person.
+- Warteliste: Ist der Bus voll (oder warten schon andere), kommt man auf die Warteliste. Wer am längsten wartet, steht oben, mit Datum und Uhrzeit. Es rückt niemand automatisch nach: Wird ein Platz frei und jemand wartet, bekommen die Admins eine E-Mail und teilen den Platz in der App zu. Das ist sofort eine feste Buchung, das Mitglied bekommt eine E-Mail.
+- Weiteres Kind bei vollem Bus: Die bestehende Buchung bleibt fest, nur das zusätzliche Kind kommt ans Ende der Warteliste. „Meine Fahrten“ zeigt bestätigte Plätze und wartende Kinder getrennt, Termine, bei denen man nur auf der Warteliste steht, sind ausgegraut.
+- Admins können bei jedem Termin jedes Mitglied direkt ändern (Kinder, Haltestellen, Warteliste, fährt privat, abmelden) und Personen ohne App-Konto mit Namen eintragen. Diese zählen im Bus mit, bekommen keine E-Mails und werden mit dem Saisonende gelöscht.
 - Benachrichtigung über einen freien Platz per E-Mail und Handy-Mitteilung.
 - Verantwortliche sehen Teilnehmerlisten, Busplanung pro Haltestelle, Warteliste, Absagen und offene Antworten. Sie können Termine anlegen, bearbeiten und löschen.
 
 ## Datenschutz (DSGVO)
 - Datensparsamkeit: gespeichert werden nur Name, E-Mail, Rolle, Gruppe und die Anmeldungen (Bus, Haltestelle, Anzahl Kinder, keine Kindernamen).
 - Namen der Teilnehmer sehen nur Verantwortliche. Mitglieder sehen nur die Anzahl.
-- Datenbank (Supabase) in der EU (Frankfurt), mit Auftragsverarbeitungsvertrag (AVV/DPA), den Supabase anbietet.
+- Datenbank (Supabase) in der EU (Frankfurt). Ein Vertrag zur Auftragsverarbeitung (AVV/DPA) mit Supabase und Brevo ist noch abzuschließen (Klärung läuft).
 - Hosting der App möglichst in der EU, z. B. auf dem bestehenden Webspace der Narrengilde (Subdomain wie app.narrengilde-oberried.de) statt GitHub Pages.
 - Keine externen Dienste beim Laden der Seite: Schriften und Bilder liegen bei der App selbst (keine Google-Fonts-Einbindung), kein Tracking, keine Werbung, nur technisch notwendige Speicherung.
 - Handy-Mitteilungen nur nach ausdrücklicher Zustimmung im Gerät. Die Nachricht selbst enthält keine persönlichen Daten.

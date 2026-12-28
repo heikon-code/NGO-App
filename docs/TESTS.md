@@ -15,7 +15,7 @@ Jeder Lauf startet eine eigene, leere Supabase-Testdatenbank mit erfundenen Name
 | Ordner | Inhalt |
 | --- | --- |
 | `tests/einspielen` | `schema.sql` läuft auf einer leeren Datenbank, zweimal hintereinander und auf den letzten früheren Fassungen, ohne Daten zu verlieren |
-| `tests/datenbank` | Registrierung, Freischaltung, Mitgliederliste, Busplätze, Warteliste, Angebote, Abmeldeliste, gleichzeitige Buchungen, Zugriffsrechte, Inhalt der E-Mail-Aufträge |
+| `tests/datenbank` | Registrierung, Freischaltung, Mitgliederliste, Busplätze, Warteliste, Zuteilung durch Admins, Personen ohne Konto, Abmeldeliste, gleichzeitige Buchungen, Zugriffsrechte, Inhalt der E-Mail-Aufträge |
 | `tests/app` | Die App im Browser: registrieren, anmelden, Passwort vergessen, buchen, ändern, absagen, Warteliste, Verwaltung, Mitgliederliste. Das Buchen zusätzlich in Handygröße |
 
 ## Was nicht geprüft wird

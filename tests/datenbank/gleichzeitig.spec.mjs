@@ -14,12 +14,11 @@ test('12 gleichzeitige Buchungen auf 5 Plätze: genau 5 fahren mit', async ({ ec
   expect(antworten.filter(a => a.data === 'warte')).toHaveLength(7);
   expect(await echt.belegt(eid)).toBe(5);
 
-  // Alle Mitfahrenden melden sich gleichzeitig ab: genau 5 bekommen ein Angebot, der Reihe nach
+  // Alle Mitfahrenden melden sich gleichzeitig ab: niemand rückt automatisch nach, die Warteliste bleibt in Reihenfolge
   const reihe = await echt.zeilen(`select user_id from public.signups where event_id = $1 and status = 'warte' order by created_at`, [eid]);
   await Promise.all(leute.filter((_, i) => antworten[i].data === 'bus').map(c => c.rpc('withdraw', { eid: Number(eid) })));
-  const angebote = await echt.zeilen(`select user_id from public.signups where event_id = $1 and status = 'angebot' order by created_at`, [eid]);
-  expect(angebote).toEqual(reihe.slice(0, 5));
-  expect(await echt.belegt(eid)).toBe(5);
+  expect(await echt.zeilen(`select user_id from public.signups where event_id = $1 and status = 'warte' order by created_at`, [eid])).toEqual(reihe);
+  expect(await echt.belegt(eid)).toBe(0);
 });
 
 test('Konto wird gelöscht, während jemand bucht: kein Platz doppelt vergeben', async ({ echt }) => {
