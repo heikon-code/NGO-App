@@ -29,7 +29,7 @@ test('Buchung, Warteliste und freier Platz lösen je eine E-Mail aus', async ({ 
   ]);
   expect(m[0].url).toBe('https://api.brevo.com/v3/smtp/email');
   expect(m[0].html).toContain('Umzug &lt;b&gt;');
-  expect(m[0].html).toContain('Haltestelle 1');
+  expect(m[0].html).toContain('Einstieg: Grundschule, Oberried');
 });
 
 test('wer E-Mails abbestellt hat, bekommt keine', async ({ db }) => {

@@ -70,7 +70,11 @@ test('aktualisiert frühere Fassungen, ohne Daten zu verlieren', async () => {
       for (const t of TABELLEN) spalten[t] = await spaltenVon(t);
       const vorher = await inhalt(TABELLEN, spalten);
       await c.query(SCHEMA);
-      expect(await inhalt(TABELLEN, spalten)).toEqual(vorher);
+      const nachher = await inhalt(TABELLEN, spalten);
+      // Neue Einstellungen dürfen dazukommen, bestehende bleiben unverändert
+      const alteKeys = new Set(vorher.settings.map(r => r.key));
+      nachher.settings = nachher.settings.filter(r => alteKeys.has(r.key));
+      expect(nachher).toEqual(vorher);
     });
   }
 });

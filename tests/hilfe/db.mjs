@@ -52,12 +52,18 @@ export class Db {
   async wert(sql, werte) { const [z] = await this.zeilen(sql, werte); return z && Object.values(z)[0]; }
 
   /** Legt ein Konto samt Profil an und gibt die id zurück */
-  async mitglied(name, { status = 'aktiv', role = 'mitglied', approver = false, notify = true } = {}) {
+  async mitglied(name, { status = 'aktiv', role = 'mitglied', approver = false, notify = true, kids = 4 } = {}) {
     const id = randomUUID();
     await this.c.query('insert into auth.users (id, email) values ($1, $2)', [id, name.toLowerCase() + '@beispiel.test']);
     await this.c.query('update public.profiles set name = $2, status = $3, role = $4, approver = $5, notify_email = $6 where id = $1',
       [id, name, status, role, approver, notify]);
+    await this.kinder(id, kids);
     return id;
+  }
+  /** Anzahl Kinder unter 16 setzen (ältere Fassungen der Datenbank kennen die Spalte noch nicht) */
+  async kinder(id, kids) {
+    const da = (await this.c.query(`select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name = 'kids_u16'`)).rowCount;
+    if (da) await this.c.query('update public.profiles set kids_u16 = $2 where id = $1', [id, kids]);
   }
   admin(name = 'Admin') { return this.mitglied(name, { role: 'verantwortlich', approver: true }); }
   verantwortlich(name = 'Verantwortlich') { return this.mitglied(name, { role: 'verantwortlich' }); }
@@ -121,13 +127,14 @@ export const PASSWORT = 'Test-Passwort-2027';
 
 export class Echt extends Db {
   /** Konto mit Passwort, wie es nach einer echten Registrierung aussieht */
-  async konto(name, { status = 'aktiv', role = 'mitglied', approver = false } = {}) {
+  async konto(name, { status = 'aktiv', role = 'mitglied', approver = false, kids = 4 } = {}) {
     const s = supabase();
     const email = name.toLowerCase().replace(/\s+/g, '.') + '@beispiel.test';
     const dienst = createClient(s.API_URL, s.SECRET_KEY, { auth: { persistSession: false } });
     const { data, error } = await dienst.auth.admin.createUser({ email, password: PASSWORT, email_confirm: true });
     if (error) throw error;
     await this.c.query('update public.profiles set name = $2, status = $3, role = $4, approver = $5 where id = $1', [data.user.id, name, status, role, approver]);
+    await this.kinder(data.user.id, kids);
     return { id: data.user.id, name, email };
   }
   /** Angemeldete Verbindung über die gleiche Schnittstelle wie die App */

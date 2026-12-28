@@ -86,3 +86,34 @@ test('Mitgliederliste aus Excel einfügen und als CSV hochladen', async ({ page,
   await expect(page.getByRole('status')).toContainText('Mitgliederliste gelöscht');
   expect(await echt.wert('select count(*)::int from public.member_list')).toBe(0);
 });
+
+test('zusätzliche Haltestelle anlegen und buchen', async ({ page, echt }) => {
+  await anmelden(page, await admin(echt));
+  await reiter(page, 'Verwaltung').click();
+  await page.getByRole('button', { name: 'Neuer Termin' }).click();
+  await page.getByLabel('Veranstaltung').fill('Umzug Stegen');
+  await page.getByLabel('Datum').fill(inTagen(40));
+  await page.getByLabel('Bus Hinfahrt').fill('10:00');
+  await page.getByLabel('Bus Rückfahrt').fill('18:00');
+  await page.getByRole('button', { name: '+ Haltestelle hinzufügen' }).click();
+  await page.getByLabel('Name der Haltestelle').fill('Parkplatz Stegen');
+  await page.getByLabel('Minuten').fill('20');
+  await page.getByRole('button', { name: 'Termin anlegen' }).click();
+  await expect(page.getByRole('status')).toContainText('Termin angelegt');
+  expect(await echt.wert(`select stops from public.events where title = 'Umzug Stegen'`)).toEqual([{ name: 'Parkplatz Stegen', min: -20, off: false }]);
+
+  await reiter(page, 'Termine').click();
+  await karte(page, 'Umzug Stegen').getByRole('button', { name: 'Anmelden' }).click();
+  await expect(dialog(page)).toContainText('09.40');
+  await dialog(page).getByText('Parkplatz Stegen').first().click();
+  await dialog(page).getByLabel(/Rückfahrt: Ausstieg/).selectOption({ label: '5 · Parkplatz Stegen' });
+  await dialog(page).getByRole('button', { name: /verbindlich buchen/ }).click();
+  await expect(page.locator('#app')).toContainText('Parkplatz Stegen');
+
+  await page.getByRole('button', { name: 'Zurück zu den Terminen' }).click();
+  await reiter(page, 'Verwaltung').click();
+  await page.getByRole('button', { name: /Umzug Stegen/ }).click();
+  await expect(page.locator('#app')).toContainText('4 · Parkplatz Stegen');
+  await page.getByRole('button', { name: 'Termin bearbeiten' }).click();
+  await expect(page.getByLabel('Ausblenden')).toBeDisabled();
+});

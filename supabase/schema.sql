@@ -731,6 +731,8 @@ grant execute on function public.member_list_count() to authenticated;
 grant execute on function public.member_list_clear() to authenticated;
 revoke execute on function public.approve_listed() from authenticated;
 revoke execute on function public.events_check_stops() from authenticated;
+revoke execute on function public.stop_name(jsonb, text, int) from authenticated;
+revoke execute on function public.stop_ok(jsonb, text, int) from authenticated;
 revoke execute on function public.send_mail(text, text, text) from authenticated;
 revoke execute on function public.promote(bigint) from authenticated;
 revoke execute on function public.expire_offers() from authenticated;

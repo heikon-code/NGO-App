@@ -15,6 +15,7 @@ test('Registrierung über den E-Mail-Link, Freischaltung durch den Admin', async
   await page.goto(await linkAusMail('neu@beispiel.test'));
   await page.getByLabel('Vor- und Nachname').fill('Nina Neu');
   await page.getByLabel('Ich bin dabei als').selectOption({ label: 'Guggi' });
+  await page.getByLabel('Eigene Kinder unter 16').selectOption('2');
   await page.getByLabel('Passwort wählen').fill(PASSWORT);
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Registrierung absenden' }).click();
@@ -31,6 +32,7 @@ test('Registrierung über den E-Mail-Link, Freischaltung durch den Admin', async
   await reiter(page, 'Profil').click();
   await abmelden(page);
 
+  expect(await echt.wert(`select kids_u16 from public.profiles where email = 'neu@beispiel.test'`)).toBe(2);
   await anmelden(page, { email: 'neu@beispiel.test' });
   await expect(karte(page, 'Nachtumzug')).toBeVisible();
   await expect(reiter(page, 'Verwaltung')).toHaveCount(0);
