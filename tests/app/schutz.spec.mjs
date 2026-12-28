@@ -1,4 +1,4 @@
-import { anmelden, expect, inTagen, karte, test } from '../hilfe/app.mjs';
+import { abmelden, anmelden, expect, inTagen, karte, reiter, test } from '../hilfe/app.mjs';
 import { lies } from '../hilfe/db.mjs';
 
 test('die Seite lädt nur eigene Dateien und die eigene Datenbank', async () => {
@@ -23,5 +23,20 @@ test('Text in Terminen wird als Text angezeigt', async ({ page, echt }) => {
   } finally {
     await echt.c.query('delete from public.events');
     await echt.c.query(`alter table public.events add constraint events_zeiten_check check (hin !~ '[<>&"'']' and rueck !~ '[<>&"'']')`);
+  }
+});
+
+test('Rolle und Entfernen sieht nur der Admin', async ({ page, echt }) => {
+  const admin = await echt.konto('Heidi Admin', { role: 'verantwortlich', approver: true }), chef = await echt.konto('Carl Chef', { role: 'verantwortlich' });
+  await echt.konto('Anna Muster');
+  for (const [wer, n] of [[chef, 0], [admin, 1]]) {
+    await anmelden(page, wer);
+    await reiter(page, 'Verwaltung').click();
+    await page.getByRole('button', { name: 'Mitglieder', exact: true }).click();
+    await expect(page.getByLabel('Gruppe von Anna Muster')).toBeVisible();
+    await expect(page.getByLabel('Rolle von Anna Muster')).toHaveCount(n);
+    await expect(page.getByRole('button', { name: 'Entfernen' })).toHaveCount(n * 2);
+    await reiter(page, 'Profil').click();
+    await abmelden(page);
   }
 });
