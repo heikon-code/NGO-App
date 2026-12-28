@@ -248,9 +248,10 @@ function renderTermine(){
   if(filter==='offen')list=list.filter(e=>!sg(e.id,S.me));
   if(filter==='pflicht')list=list.filter(e=>e.pflicht);
   if(filter==='bus')list=list.filter(e=>e.bus);
-  if(filter==='gruppe')list=list.filter(e=>own(e)||(m.group!=='guggi'&&e.haes)||(m.group!=='haes'&&e.guggi));
+  if(filter==='haes')list=list.filter(e=>own(e)||e.haes);
+  if(filter==='guggi')list=list.filter(e=>own(e)||e.guggi);
   const open=S.events.filter(e=>!sg(e.id,S.me)).length;
-  const chips=[['alle','Alle Termine'],['offen','Noch offen ('+open+')'],['bus','Mit Bus'],['pflicht','Pflicht'],['gruppe','Für '+GROUPS[m.group]]].map(([k,l])=>`<button class="chip" data-f="${k}" aria-pressed="${filter===k}">${esc(l)}</button>`).join('');
+  const chips=[['alle','Alle Termine'],['offen','Noch offen ('+open+')'],['bus','Mit Bus'],['pflicht','Pflicht'],['haes','Für Hästräger'],['guggi','Für Guggis']].map(([k,l])=>`<button class="chip" data-f="${k}" aria-pressed="${filter===k}">${esc(l)}</button>`).join('');
   const of=myOffers();
   const banner=of.length?`<button class="banner" data-offer="${of[0].id}">${I.bus}<span style="flex:1"><b>${xOffer(sg(of[0].id,S.me))?'Ein Platz für dein weiteres Kind ist frei!':'Ein Busplatz ist für dich frei!'}</b>${esc(of[0].title)} · Jetzt annehmen oder freigeben</span>${I.chev}</button>`:'';
   return `${header()}<div class="pad">${banner}<div class="chips" role="group" aria-label="Termine filtern">${chips}</div>${weekBlocks(list)||'<p class="empty">Keine Termine in dieser Ansicht.</p>'}</div>`;
