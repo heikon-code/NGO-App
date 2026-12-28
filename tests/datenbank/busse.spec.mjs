@@ -106,7 +106,7 @@ test('mehr Plätze oder gelöschtes Mitglied: niemand rückt automatisch nach', 
   await db.bus(ben, eid);
   await db.als(chef, 'update public.events set seats = 2 where id = $1', [eid]);
   expect((await db.anmeldung(eid, ben)).status).toBe('warte');
-  await db.rpc(chef, 'delete_member', { uid: anna });
+  await db.rpc(await db.admin(), 'delete_member', { uid: anna });
   expect((await db.anmeldung(eid, ben)).status).toBe('warte');
 });
 
