@@ -64,9 +64,10 @@ Die App besteht nur aus Dateien und braucht keine Anpassung im Code. Bei einem W
 
 ## Nach der Saison
 
-In der Datenschutzerklärung steht, dass Anmeldungen und die Liste der Abmeldungen nach der Saison gelöscht werden. Dazu im SQL Editor als Admin ausführen (Datum anpassen):
+In der Datenschutzerklärung steht, dass Anmeldungen, Personen ohne Konto und die Liste der Abmeldungen nach der Saison gelöscht werden. Dazu im SQL Editor als Admin ausführen (Datum anpassen):
 
 ```sql
 delete from public.signups s using public.events e where e.id = s.event_id and e.date < '2027-04-30';
 delete from public.cancellations c using public.events e where e.id = c.event_id and e.date < '2027-04-30';
+delete from public.guests g using public.events e where e.id = g.event_id and e.date < '2027-04-30';
 ```

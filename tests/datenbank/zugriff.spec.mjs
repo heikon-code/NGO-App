@@ -1,7 +1,7 @@
 // Wer darf was sehen und ändern? Geprüft wird mit den echten Datenbankrechten der App.
 import { expect, test } from '../hilfe/db.mjs';
 
-const TABELLEN = ['settings', 'profiles', 'events', 'signups', 'member_list', 'cancellations', 'guests'];
+const TABELLEN = ['settings', 'profiles', 'events', 'signups', 'member_list', 'cancellations', 'guests', 'mail_counts'];
 
 async function verein(db) {
   const admin = await db.admin(), chef = await db.verantwortlich(), anna = await db.mitglied('Anna'), ben = await db.mitglied('Ben');
@@ -40,7 +40,7 @@ test('Admins sehen auch die Abmeldeliste', async ({ db }) => {
 
 test('Einstellungen und Mitgliederliste sind für niemanden direkt lesbar', async ({ db }) => {
   const { admin } = await verein(db);
-  for (const t of ['settings', 'member_list']) await expect(anzahl(db, admin, t), t).rejects.toThrow('permission denied');
+  for (const t of ['settings', 'member_list', 'mail_counts']) await expect(anzahl(db, admin, t), t).rejects.toThrow('permission denied');
 });
 
 test('niemand kann sich selbst Rechte geben', async ({ db }) => {

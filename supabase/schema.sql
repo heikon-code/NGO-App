@@ -115,6 +115,35 @@ create table if not exists public.guests (
 );
 create index if not exists guests_event on public.guests (event_id);
 
+-- Abfahrtszeiten sind reiner Text ohne Sonderzeichen
+update public.events set hin = regexp_replace(hin, '[<>&"'']', '', 'g'), rueck = regexp_replace(rueck, '[<>&"'']', '', 'g')
+  where hin ~ '[<>&"'']' or rueck ~ '[<>&"'']';
+alter table public.events drop constraint if exists events_zeiten_check;
+alter table public.events add constraint events_zeiten_check check (hin !~ '[<>&"'']' and rueck !~ '[<>&"'']');
+
+-- Zählt E-Mails pro Anlass und Tag, damit das Tageskontingent bei Brevo für alle reicht
+create table if not exists public.mail_counts (
+  key text primary key,
+  day date not null,
+  n   integer not null
+);
+create or replace function public.mail_ok(p_key text, p_max int) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare cnt int;
+begin
+  delete from public.mail_counts where day < current_date;
+  insert into public.mail_counts as c (key, day, n) values (p_key, current_date, 1)
+    on conflict (key) do update set n = c.n + 1 returning n into cnt;
+  return cnt <= p_max;
+end;
+$$;
+
+-- Gibt es diese Fahrt (0 = erste)? Ohne Abfahrtszeit zählt eine
+create or replace function public.fahrt_ok(p_hin text, f int) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce(f, 0) between 0 and greatest(coalesce(array_length(string_to_array(p_hin, '|'), 1), 1), 1) - 1;
+$$;
+
 -- Name einer Haltestelle (kind 'hin' oder 'rueck'), null wenn unbekannt
 create or replace function public.stop_name(p_stops jsonb, kind text, i int) returns text
 language sql stable security definer set search_path = '' as $$
@@ -252,6 +281,7 @@ begin
     where s.event_id = eid and (s.status = 'warte' or (s.status = 'an' and s.hin is not null and s.extra > 0));
   n := n + (select count(*) from public.guests g where g.event_id = eid and g.status = 'warte');
   if fr < 1 or n = 0 then return; end if;
+  if not public.mail_ok('frei:' || eid, 5) then return; end if;  -- höchstens 5 Hinweise pro Termin und Tag
   t := public.html_esc(e.title) || ', ' || to_char(e.date, 'DD.MM.YYYY');
   for w in select email from public.profiles where status = 'aktiv' and approver loop
     perform public.send_mail(w.email, 'Freier Busplatz: ' || e.title,
@@ -275,6 +305,7 @@ begin
   select * into s from public.signups where event_id = eid and user_id = uid;
   select * into p from public.profiles where id = uid;
   if not found or not p.notify_email then return; end if;
+  if not public.mail_ok('buchung:' || uid, 20) then return; end if;  -- höchstens 20 Buchungs-E-Mails pro Mitglied und Tag
   h := public.html_esc(e.title) || ', ' || to_char(e.date, 'DD.MM.YYYY');
   if kind = 'warte_kind' then
     perform public.send_mail(p.email, 'Warteliste für weiteres Kind: ' || e.title,
@@ -321,6 +352,7 @@ begin
   if not found then raise exception 'termin_unbekannt'; end if;
   select * into old from public.signups where event_id = eid and user_id = uid;
   had_old := found;
+  if e.date < (now() at time zone 'Europe/Berlin')::date then raise exception 'termin_vorbei'; end if;
   kids := case when e.kids then greatest(0, least(8, coalesce(p_kids, 0))) else 0 end;
   -- Nicht mehr Kinder als im Profil angegeben; eine ältere Buchung mit mehr Kindern darf bleiben
   if kids > coalesce((select kids_u16 from public.profiles where id = uid), 0)
@@ -347,6 +379,7 @@ begin
        or (p_rueck is not null and not (public.stop_ok(e.stops, 'rueck', p_rueck) or (had_old and old.rueck = p_rueck))) then
       raise exception 'haltestelle_unbekannt';
     end if;
+    if not public.fahrt_ok(e.hin, p_fahrt) then raise exception 'fahrt_unbekannt'; end if;
     need := 1 + kids;
     fr := e.seats - public.seats_used(eid, uid);
     -- Wartet schon jemand, kommen neue Buchungen hinten an (Plätze teilt der Admin zu)
@@ -403,6 +436,7 @@ language plpgsql security definer set search_path = '' as $$
 begin
   if not public.me_active() then raise exception 'nicht_freigeschaltet'; end if;
   perform 1 from public.events where id = eid for update;
+  if exists (select 1 from public.events where id = eid and date < (now() at time zone 'Europe/Berlin')::date) then raise exception 'termin_vorbei'; end if;
   delete from public.signups where event_id = eid and user_id = auth.uid();
   perform public.promote(eid);
 end;
@@ -467,6 +501,7 @@ begin
   elsif mode <> 'ohne' then
     raise exception 'unbekannter_modus';
   end if;
+  if mode <> 'ohne' and not public.fahrt_ok(e.hin, p_fahrt) then raise exception 'fahrt_unbekannt'; end if;
   if mode = 'bus' and 1 + k > e.seats - public.seats_used(eid) + coalesce(case when old.status = 'an' and old.hin is not null then 1 + old.kids end, 0) then
     raise exception 'zu_wenig_plaetze';
   end if;
@@ -524,6 +559,7 @@ begin
       raise exception 'haltestelle_unbekannt';
     end if;
   end if;
+  if mode in ('bus','warte') and not public.fahrt_ok(e.hin, p_fahrt) then raise exception 'fahrt_unbekannt'; end if;
   if mode = 'bus' then
     if 1 + k > e.seats - public.seats_used(eid, uid) then raise exception 'zu_wenig_plaetze'; end if;
     insert into public.signups (event_id, user_id, status, kids, hin, rueck, fahrt)
@@ -649,6 +685,7 @@ declare
 begin
   select * into p from public.profiles where id = auth.uid();
   if not found then raise exception 'kein_profil'; end if;
+  if p.name <> '' then raise exception 'schon_registriert'; end if;  -- den Namen ändert danach niemand mehr selbst
   if length(trim(coalesce(p_name,''))) < 2 then raise exception 'name_fehlt'; end if;
   update public.profiles set name = left(trim(p_name), 80),
     grp = case when p_grp in ('haes','guggi','beides','passiv') then p_grp else 'haes' end,
@@ -705,6 +742,7 @@ create or replace function public.set_member(uid uuid, p_grp text default null, 
 returns void
 language plpgsql security definer set search_path = '' as $$
 begin
+  perform pg_advisory_xact_lock(1949);  -- Änderungen an Rechten nacheinander, damit immer ein Admin bleibt
   if not public.me_resp() then raise exception 'keine_berechtigung'; end if;
   if p_approver is not null and not public.me_approver() then raise exception 'keine_berechtigung'; end if;
   if uid = auth.uid() and (p_approver is not null or p_role is not null) then raise exception 'eigene_rechte'; end if;
@@ -724,12 +762,15 @@ create or replace function public.delete_member(uid uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare eid bigint;
 begin
+  perform pg_advisory_xact_lock(1949);
   if not public.me_resp() then raise exception 'keine_berechtigung'; end if;
   if uid = auth.uid() then raise exception 'eigenes_konto'; end if;
   if not public.me_approver() and exists (select 1 from public.profiles where id = uid and approver) then
     raise exception 'keine_berechtigung';  -- Admins entfernt nur ein anderer Admin
   end if;
   perform 1 from public.events where bus order by id for update;
+  -- Auch von der Mitgliederliste nehmen, sonst würde eine neue Registrierung sofort wieder freigeschaltet
+  delete from public.member_list where email in (select lower(email) from public.profiles where id = uid);
   delete from auth.users where id = uid;
   for eid in select id from public.events where bus order by id loop perform public.promote(eid); end loop;
 end;
@@ -740,6 +781,7 @@ create or replace function public.delete_me() returns void
 language plpgsql security definer set search_path = '' as $$
 declare eid bigint;
 begin
+  perform pg_advisory_xact_lock(1949);
   if (select approver from public.profiles where id = auth.uid())
      and not exists (select 1 from public.profiles where approver and status = 'aktiv' and id <> auth.uid()) then
     raise exception 'letzter_admin';
@@ -835,6 +877,7 @@ alter table public.signups  enable row level security;
 alter table public.member_list enable row level security;
 alter table public.guests enable row level security;
 alter table public.cancellations enable row level security;
+alter table public.mail_counts enable row level security;
 
 revoke all on public.settings from anon, authenticated;
 revoke all on public.profiles from anon, authenticated;
@@ -844,6 +887,7 @@ revoke all on public.member_list from anon, authenticated;
 revoke all on public.guests from anon, authenticated;
 grant select on public.guests to authenticated;
 revoke all on public.cancellations from anon, authenticated;
+revoke all on public.mail_counts from anon, authenticated;
 
 grant select on public.profiles to authenticated;
 grant update (notify_email, kids_u16) on public.profiles to authenticated;
@@ -906,6 +950,8 @@ revoke execute on function public.events_check_stops() from authenticated;
 revoke execute on function public.stop_name(jsonb, text, int) from authenticated;
 revoke execute on function public.stop_ok(jsonb, text, int) from authenticated;
 revoke execute on function public.send_mail(text, text, text) from authenticated;
+revoke execute on function public.mail_ok(text, int) from authenticated;
+revoke execute on function public.fahrt_ok(text, int) from authenticated;
 revoke execute on function public.promote(bigint, uuid) from authenticated;
 revoke execute on function public.seats_used(bigint, uuid) from authenticated;
 revoke execute on function public.mail_booking(bigint, uuid, text) from authenticated;
