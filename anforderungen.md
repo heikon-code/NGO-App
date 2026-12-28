@@ -40,9 +40,9 @@
 - Der Quellcode (Repository) ist nicht öffentlich.
 - Das passt nicht zu GitHub Pages im kostenlosen Tarif (dort muss das Repository öffentlich sein). Die Wahl des Hosters ist deshalb wieder offen (Vorschlag: Cloudflare Pages).
 
-## Statistik zu Abmeldungen (ergänzt 28.12.)
-- Unter Verwaltung, Statistik sehen Admins, welche Mitglieder Zusagen wieder zurücknehmen und wie kurz vorher. Die Grenze für "kurzfristig" ist in der Ansicht wählbar (24 Stunden, 48 Stunden, 7 Tage).
-- Gespeichert wird pro Mitglied und Termin höchstens ein Eintrag: Zeitpunkt, Abstand zur Abfahrt und ob ein Busplatz gebucht war. Meldet sich die Person wieder an, verschwindet er. Gelöscht wird nach der Saison zusammen mit den Anmeldungen.
+## Liste der Abmeldungen (ergänzt 28.12.)
+- Unter Verwaltung, Abmeldungen sehen nur Admins, welche Mitglieder angemeldet waren und sich wieder abgemeldet haben, mit Termin und Zeitpunkt. Wer von Anfang an abgesagt hat, steht nicht darin. Weitere Auswertungen gibt es bewusst nicht.
+- Gespeichert wird pro Mitglied und Termin höchstens ein Eintrag mit dem Zeitpunkt. Meldet sich die Person wieder an, verschwindet er. Gelöscht wird nach der Saison zusammen mit den Anmeldungen.
 
 ## Noch offen
 - Pflichttermine: Muss man bei einer Absage einen Grund angeben?

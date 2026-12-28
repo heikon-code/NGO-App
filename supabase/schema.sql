@@ -80,18 +80,14 @@ create table if not exists public.signups (
 );
 create index if not exists signups_user_idx on public.signups (user_id);
 
--- Abmeldungen nach einer Zusage, für die Statistik (nur Admins).
+-- Wer angemeldet war und sich wieder abgemeldet hat (Liste für Admins).
 -- Höchstens ein Eintrag pro Mitglied und Termin. Wer sich wieder anmeldet, dessen Eintrag verschwindet.
 create table if not exists public.cancellations (
   event_id     bigint not null references public.events (id) on delete cascade,
   user_id      uuid   not null references public.profiles (id) on delete cascade,
   cancelled_at timestamptz not null default now(),
-  lead_min     integer not null,                 -- Minuten vor Abfahrt bzw. Beginn, negativ = danach
-  bus          boolean not null default false,   -- hatte einen Busplatz
   primary key (event_id, user_id)
 );
-insert into public.settings (key, value) values ('stats_since', to_char(now() at time zone 'Europe/Berlin', 'YYYY-MM-DD'))
-on conflict (key) do nothing;
 
 -- ------------------------------------------------------------
 -- Hilfsfunktionen für die Zugriffsregeln
@@ -342,29 +338,19 @@ begin
 end;
 $$;
 
--- Beginn eines Termins: erste Busabfahrt, sonst Uhrzeit, sonst 12 Uhr
-create or replace function public.event_start(e public.events) returns timestamptz
-language sql stable set search_path = '' as $$
-  select (e.date + coalesce(
-    case when e.bus then substring(e.hin from '^\s*((?:[01]?[0-9]|2[0-3]):[0-5][0-9])')::time end,
-    e.time, time '12:00')) at time zone 'Europe/Berlin';
-$$;
-
 -- Hält fest, wann jemand eine Zusage zurückgenommen hat (Absage oder Antwort gelöscht)
 create or replace function public.track_cancellation() returns trigger
 language plpgsql security definer set search_path = '' as $$
-declare e public.events%rowtype;
 begin
   if tg_op <> 'DELETE' and new.status <> 'ab' then
     delete from public.cancellations where event_id = new.event_id and user_id = new.user_id;
   elsif tg_op <> 'INSERT' and old.status = 'an' then
     -- Nicht zählen: gelöschte Termine oder Konten und das Aufräumen vergangener Termine
-    select * into e from public.events where id = old.event_id;
-    if found and e.date >= (now() at time zone 'Europe/Berlin')::date
+    if exists (select 1 from public.events where id = old.event_id
+               and date >= (now() at time zone 'Europe/Berlin')::date)
        and exists (select 1 from public.profiles where id = old.user_id) then
-      insert into public.cancellations (event_id, user_id, lead_min, bus)
-        values (old.event_id, old.user_id, floor(extract(epoch from public.event_start(e) - now()) / 60)::int, old.hin is not null)
-        on conflict (event_id, user_id) do update set cancelled_at = now(), lead_min = excluded.lead_min, bus = excluded.bus;
+      insert into public.cancellations (event_id, user_id) values (old.event_id, old.user_id)
+        on conflict (event_id, user_id) do update set cancelled_at = now();
     end if;
   end if;
   return null;
@@ -373,12 +359,6 @@ $$;
 drop trigger if exists signups_track_cancellation on public.signups;
 create trigger signups_track_cancellation after insert or update or delete on public.signups
   for each row execute function public.track_cancellation();
-
--- Seit wann Abmeldungen festgehalten werden
-create or replace function public.stats_since() returns date
-language sql stable security definer set search_path = '' as $$
-  select value::date from public.settings where key = 'stats_since' and public.me_approver();
-$$;
 
 -- Nicht angenommene Angebote nach 24 Stunden weitergeben (läuft alle 10 Minuten)
 create or replace function public.expire_offers() returns void
@@ -654,7 +634,7 @@ drop policy if exists signups_select on public.signups;
 create policy signups_select on public.signups for select to authenticated
   using (user_id = auth.uid() or public.me_resp());
 
--- Statistik: nur Admins. Jedes Mitglied darf die eigenen Einträge abrufen (Auskunftsrecht)
+-- Abmeldungen: nur Admins. Jedes Mitglied darf die eigenen Einträge abrufen (Auskunftsrecht)
 drop policy if exists cancellations_select on public.cancellations;
 create policy cancellations_select on public.cancellations for select to authenticated
   using (user_id = auth.uid() or public.me_approver());
@@ -679,7 +659,6 @@ grant execute on function public.me_approver() to authenticated;
 grant execute on function public.member_list_import(jsonb, boolean) to authenticated;
 grant execute on function public.member_list_count() to authenticated;
 grant execute on function public.member_list_clear() to authenticated;
-grant execute on function public.stats_since() to authenticated;
 revoke execute on function public.approve_listed() from authenticated;
 revoke execute on function public.send_mail(text, text, text) from authenticated;
 revoke execute on function public.promote(bigint) from authenticated;
