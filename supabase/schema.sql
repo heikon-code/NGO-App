@@ -186,7 +186,7 @@ declare
   w record;
   t text;
 begin
-  select * into e from public.events where id = eid;
+  select * into e from public.events where id = eid for update;  -- wie in book(): Plätze nie doppelt vergeben
   if not found or not e.bus then return; end if;
   for w in
     select s.user_id, s.kids, p.email, p.notify_email
@@ -366,9 +366,10 @@ language plpgsql security definer set search_path = '' as $$
 declare eid bigint;
 begin
   for eid in
-    delete from public.signups where status = 'angebot' and offer_at <= now() - interval '24 hours'
-    returning event_id
+    select distinct event_id from public.signups where status = 'angebot' and offer_at <= now() - interval '24 hours' order by event_id
   loop
+    perform 1 from public.events where id = eid for update;
+    delete from public.signups where event_id = eid and status = 'angebot' and offer_at <= now() - interval '24 hours';
     perform public.promote(eid);
   end loop;
 end;
@@ -483,10 +484,13 @@ begin
   if not public.me_resp() then raise exception 'keine_berechtigung'; end if;
   if p_approver is not null and not public.me_approver() then raise exception 'keine_berechtigung'; end if;
   if uid = auth.uid() and (p_approver is not null or p_role is not null) then raise exception 'eigene_rechte'; end if;
+  -- Die Rolle eines Admins ändert nur ein anderer Admin
+  if p_role is not null and not public.me_approver()
+     and exists (select 1 from public.profiles where id = uid and approver) then raise exception 'keine_berechtigung'; end if;
   update public.profiles set
     grp = case when p_grp in ('haes','guggi','beides','passiv') then p_grp else grp end,
     role = case when p_role in ('mitglied','verantwortlich') then p_role else role end,
-    approver = coalesce(p_approver, approver)
+    approver = case when p_role = 'mitglied' then false else coalesce(p_approver, approver) end
   where id = uid;
 end;
 $$;
@@ -498,8 +502,12 @@ declare eid bigint;
 begin
   if not public.me_resp() then raise exception 'keine_berechtigung'; end if;
   if uid = auth.uid() then raise exception 'eigenes_konto'; end if;
+  if not public.me_approver() and exists (select 1 from public.profiles where id = uid and approver) then
+    raise exception 'keine_berechtigung';  -- Admins entfernt nur ein anderer Admin
+  end if;
+  perform 1 from public.events where bus order by id for update;
   delete from auth.users where id = uid;
-  for eid in select id from public.events where bus loop perform public.promote(eid); end loop;
+  for eid in select id from public.events where bus order by id loop perform public.promote(eid); end loop;
 end;
 $$;
 
@@ -512,8 +520,9 @@ begin
      and not exists (select 1 from public.profiles where approver and status = 'aktiv' and id <> auth.uid()) then
     raise exception 'letzter_admin';
   end if;
+  perform 1 from public.events where bus order by id for update;
   delete from auth.users where id = auth.uid();
-  for eid in select id from public.events where bus loop perform public.promote(eid); end loop;
+  for eid in select id from public.events where bus order by id loop perform public.promote(eid); end loop;
 end;
 $$;
 
@@ -568,7 +577,7 @@ declare n int; t int; a int;
 begin
   if not public.me_approver() then raise exception 'keine_berechtigung'; end if;
   if jsonb_typeof(p_rows) <> 'array' then raise exception 'liste_ungueltig'; end if;
-  if p_replace then delete from public.member_list; end if;
+  if p_replace then delete from public.member_list where true; end if;  -- ohne WHERE lehnt Supabase das Löschen über die App ab
   insert into public.member_list (email, first_name, last_name)
   select distinct on (e) e, left(trim(coalesce(r->>'first_name','')), 80), left(trim(coalesce(r->>'last_name','')), 80)
   from (select lower(trim(r->>'email')) e, r from jsonb_array_elements(p_rows) r) x
@@ -590,7 +599,7 @@ create or replace function public.member_list_clear() returns void
 language plpgsql security definer set search_path = '' as $$
 begin
   if not public.me_approver() then raise exception 'keine_berechtigung'; end if;
-  delete from public.member_list;
+  delete from public.member_list where true;
 end;
 $$;
 
