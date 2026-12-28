@@ -13,7 +13,7 @@
 - Weiteres Kind bei vollem Bus: Die bestehende Buchung bleibt fest, nur das zusätzliche Kind kommt ans Ende der Warteliste. „Meine Fahrten“ zeigt bestätigte Plätze und wartende Kinder getrennt, Termine, bei denen man nur auf der Warteliste steht, sind ausgegraut.
 - Admins können bei jedem Termin jedes Mitglied direkt ändern (Kinder, Haltestellen, Warteliste, fährt privat, abmelden) und Personen ohne App-Konto mit Namen eintragen. Diese zählen im Bus mit, bekommen keine E-Mails und werden mit dem Saisonende gelöscht.
 - E-Mails an Mitglieder rund um Termine nur beim Nachrücken von der Warteliste (auch für ein wartendes Kind). Keine E-Mail bei Buchung, Warteliste, Absage oder Änderung durch Admins. Weiterhin per E-Mail: Bestätigungslink, Passwort vergessen, Registrierung und Freischaltung, Hinweis an Admins bei freiem Platz.
-- Verantwortliche sehen Teilnehmerlisten, Busplanung pro Haltestelle, Warteliste, Absagen und offene Antworten. Sie können Termine anlegen, bearbeiten und löschen.
+- Verantwortliche sehen Teilnehmerlisten, Busplanung pro Haltestelle, Warteliste, Absagen und offene Antworten. Sie können Termine anlegen, bearbeiten und löschen. Mitglieder entfernen und Rollen vergeben können nur Admins, also wer auch Registrierungen freischaltet.
 
 ## Datenschutz (DSGVO)
 - Datensparsamkeit: gespeichert werden nur Name, E-Mail, Rolle, Gruppe und die Anmeldungen (Bus, Haltestelle, Anzahl Kinder, keine Kindernamen).

@@ -448,8 +448,8 @@ function renderMitglieder(){
   <label class="l" for="mS">Suchen</label><input class="inp" id="mS" value="${esc(msearch)}" placeholder="Name oder E-Mail">
   <div style="margin-top:6px">${list.map(m=>`<div class="mrow"><div><b>${esc(m.name)}</b>${m.status==='eingeladen'?' <span class="tag warn">eingeladen</span>':''}<br><small>${esc(m.email||'')}</small></div>
   <select class="inp" data-mg="${m.id}" aria-label="Gruppe von ${esc(m.name)}">${Object.entries(GROUPS).map(([k,l])=>`<option value="${k}" ${m.group===k?'selected':''}>${l}</option>`).join('')}</select>
-  <select class="inp" data-mr="${m.id}" aria-label="Rolle von ${esc(m.name)}"><option value="mitglied" ${m.role==='mitglied'?'selected':''}>Mitglied</option><option value="verantwortlich" ${m.role==='verantwortlich'?'selected':''}>Verantwortlich</option></select>
-  ${m.role==='verantwortlich'&&me()?.approver?`<label class="chk small"><input type="checkbox" data-ma="${m.id}" ${m.approver?'checked':''} ${m.id===S.me?'disabled':''}> Schaltet Registrierungen frei</label>`:''}${m.id===S.me?'':`<button class="link" data-mdel="${m.id}">Entfernen</button>`}</div>`).join('')||'<p class="empty">Niemand gefunden.</p>'}</div></div>`;
+  ${appr?`<select class="inp" data-mr="${m.id}" aria-label="Rolle von ${esc(m.name)}"><option value="mitglied" ${m.role==='mitglied'?'selected':''}>Mitglied</option><option value="verantwortlich" ${m.role==='verantwortlich'?'selected':''}>Verantwortlich</option></select>`:`<small class="muted">${m.role==='verantwortlich'?'Verantwortlich':'Mitglied'}</small>`}
+  ${m.role==='verantwortlich'&&me()?.approver?`<label class="chk small"><input type="checkbox" data-ma="${m.id}" ${m.approver?'checked':''} ${m.id===S.me?'disabled':''}> Schaltet Registrierungen frei</label>`:''}${m.id===S.me||!appr?'':`<button class="link" data-mdel="${m.id}">Entfernen</button>`}</div>`).join('')||'<p class="empty">Niemand gefunden.</p>'}</div></div>`;
 }
 
 function render(){

@@ -83,6 +83,14 @@ test('Verwaltungsfunktionen sind für Mitglieder gesperrt', async ({ db }) => {
   expect(await db.rpc(anna, 'member_list_count')).toBeNull();
 });
 
+test('normale Verantwortliche entfernen niemanden und vergeben keine Rollen, die Gruppe dürfen sie ändern', async ({ db }) => {
+  const { chef, anna } = await verein(db);
+  await expect(db.rpc(chef, 'delete_member', { uid: anna })).rejects.toThrow('keine_berechtigung');
+  await expect(db.rpc(chef, 'set_member', { uid: anna, p_role: 'verantwortlich' })).rejects.toThrow('keine_berechtigung');
+  await db.rpc(chef, 'set_member', { uid: anna, p_grp: 'guggi' });
+  expect(await db.zeilen('select grp, role from public.profiles where id = $1', [anna])).toEqual([{ grp: 'guggi', role: 'mitglied' }]);
+});
+
 test('normale Verantwortliche können Admins weder entfernen noch herabstufen', async ({ db }) => {
   const { admin, chef } = await verein(db);
   await expect.soft(db.rpc(chef, 'delete_member', { uid: admin }), 'entfernen').rejects.toThrow('keine_berechtigung');

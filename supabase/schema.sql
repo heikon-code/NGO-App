@@ -394,8 +394,6 @@ begin
   end if;
 
   perform public.promote(eid);
-  if result in ('bus','change','warte','warte_kind') then
-  end if;
   return result;
 end;
 $$;
@@ -718,11 +716,9 @@ language plpgsql security definer set search_path = '' as $$
 begin
   perform pg_advisory_xact_lock(1949);  -- Änderungen an Rechten nacheinander, damit immer ein Admin bleibt
   if not public.me_resp() then raise exception 'keine_berechtigung'; end if;
-  if p_approver is not null and not public.me_approver() then raise exception 'keine_berechtigung'; end if;
+  -- Rollen und Admin-Recht vergeben nur Admins, die Gruppe dürfen alle Verantwortlichen ändern
+  if (p_approver is not null or p_role is not null) and not public.me_approver() then raise exception 'keine_berechtigung'; end if;
   if uid = auth.uid() and (p_approver is not null or p_role is not null) then raise exception 'eigene_rechte'; end if;
-  -- Die Rolle eines Admins ändert nur ein anderer Admin
-  if p_role is not null and not public.me_approver()
-     and exists (select 1 from public.profiles where id = uid and approver) then raise exception 'keine_berechtigung'; end if;
   update public.profiles set
     grp = case when p_grp in ('haes','guggi','beides','passiv') then p_grp else grp end,
     role = case when p_role in ('mitglied','verantwortlich') then p_role else role end,
@@ -731,17 +727,14 @@ begin
 end;
 $$;
 
--- Mitglied mit allen Daten löschen (durch Verantwortliche)
+-- Mitglied mit allen Daten löschen (nur Admins)
 create or replace function public.delete_member(uid uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare eid bigint;
 begin
   perform pg_advisory_xact_lock(1949);
-  if not public.me_resp() then raise exception 'keine_berechtigung'; end if;
+  if not public.me_approver() then raise exception 'keine_berechtigung'; end if;
   if uid = auth.uid() then raise exception 'eigenes_konto'; end if;
-  if not public.me_approver() and exists (select 1 from public.profiles where id = uid and approver) then
-    raise exception 'keine_berechtigung';  -- Admins entfernt nur ein anderer Admin
-  end if;
   perform 1 from public.events where bus order by id for update;
   -- Auch von der Mitgliederliste nehmen, sonst würde eine neue Registrierung sofort wieder freigeschaltet
   delete from public.member_list where email in (select lower(email) from public.profiles where id = uid);
