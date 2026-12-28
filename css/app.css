@@ -228,3 +228,4 @@ dl.facts2 dd{margin:0}
 .ev.dim{background:#f1f1ec;box-shadow:none;border:1px dashed #c9c9bd}
 .ev.dim .hd,.ev.dim .facts{opacity:.55;filter:grayscale(1)}
 .band .xw{color:var(--waitink);font-weight:600}
+hr.sep{border:0;border-top:3px solid var(--ink);opacity:.35;margin:26px 0 4px}

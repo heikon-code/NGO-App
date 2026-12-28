@@ -132,3 +132,17 @@ test('weiteres Kind auf die Warteliste, Meine Fahrten zeigt es getrennt', async 
   await expect(karte(page, 'Kinderumzug')).not.toHaveClass(/dim/);
   await expect(karte(page, 'Vollumzug')).toHaveClass(/dim/);
 });
+
+test('Meine Fahrten: Absagen stehen getrennt unten', async ({ page, echt }) => {
+  const anna = await echt.konto('Anna Muster');
+  const a = await echt.termin({ title: 'Zugesagt-Umzug', seats: 10 }), b = await echt.termin({ title: 'Abgesagt-Umzug', seats: 10 });
+  const v = await echt.verbindung(anna);
+  await v.rpc('book', { eid: Number(a), mode: 'bus', p_hin: 0, p_rueck: 3 });
+  await v.rpc('book', { eid: Number(b), mode: 'nicht' });
+  await anmelden(page, anna);
+  await reiter(page, 'Meine Fahrten').click();
+  await expect(page.locator('hr.sep')).toHaveCount(1);
+  const text = await page.locator('#app').innerText();
+  expect(text.indexOf('Zugesagt-Umzug')).toBeLessThan(text.indexOf('Abgesagt\n'));
+  expect(text.indexOf('Abgesagt\n')).toBeLessThan(text.indexOf('Abgesagt-Umzug'));
+});

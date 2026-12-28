@@ -262,7 +262,7 @@ function renderMeine(){
   const seats=mine.filter(e=>onBus(sg(e.id,S.me))).length,wt=mine.filter(e=>sg(e.id,S.me).s==='warte').length;
   return `${header()}<div class="pad"><div class="wk"><h2>Meine Fahrten</h2><span>${plural(mine.length-wt,'Zusage','Zusagen')} · ${seats} mit Bus${wt?` · ${wt} auf der Warteliste`:''}</span></div>
   ${mine.length?mine.map(e=>evCard(e,sg(e.id,S.me).s==='warte')).join(''):'<p class="empty">Du hast dich noch nirgends angemeldet.<br><button class="link" data-v="termine">Zu den Terminen</button></p>'}
-  ${abs.length?`<div class="wk"><h2>Abgesagt</h2><span>${abs.length}</span></div>${abs.map(e=>evCard(e)).join('')}`:''}</div>`;
+  ${abs.length?`<hr class="sep" aria-hidden="true"><div class="wk"><h2>Abgesagt</h2><span>${abs.length}</span></div>${abs.map(e=>evCard(e)).join('')}`:''}</div>`;
 }
 function renderProfil(){const m=me();
   return `${header()}<div class="pad"><div class="card" style="display:flex;gap:14px;align-items:center"><div class="avatar" style="width:60px;height:60px;font-size:20px;display:grid;place-items:center">${esc(initials(m.name))}</div>
