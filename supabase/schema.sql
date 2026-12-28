@@ -20,7 +20,9 @@ create table if not exists public.settings (
 insert into public.settings (key, value) values
   ('app_url',      'https://heikon-code.github.io/NGO-App/'),
   ('sender_email', ''),
-  ('sender_name',  'Narrengilde Oberried')
+  ('sender_name',  'Narrengilde Oberried'),
+  -- Feste Haltestellen, gleiche Reihenfolge wie in js/config.js (für E-Mail-Texte und die Prüfung der Auswahl)
+  ('haltestellen', '{"hin":["Grundschule, Oberried","Weilersbacher Weg, Oberried","Sonne, Kirchzarten"],"rueck":["Kreisverkehr, Zarten","Grundschule, Kirchzarten","Weilersbacher Weg, Oberried","Grundschule, Oberried"]}')
 on conflict (key) do nothing;
 
 -- Profile der Mitglieder (eines pro Konto)
@@ -36,6 +38,8 @@ create table if not exists public.profiles (
   notify_email boolean not null default true,
   created_at   timestamptz not null default now()
 );
+-- Anzahl eigener Kinder unter 16 (nur die Zahl). Obergrenze für Kinder bei der Busanmeldung. null = noch nicht angegeben
+alter table public.profiles add column if not exists kids_u16 smallint check (kids_u16 between 0 and 8);
 
 -- Termine
 create table if not exists public.events (
@@ -78,6 +82,34 @@ create table if not exists public.signups (
   updated_at timestamptz not null default now(),
   primary key (event_id, user_id)
 );
+
+-- Zusätzliche Haltestellen pro Termin: [{"name":"Parkplatz Stegen","min":-20,"off":false}, ...]
+-- min = Minuten relativ zur Abfahrtszeit, off = ausgeblendet. Nummer = Anzahl fester Haltestellen + Position (Hin- und Rückfahrt).
+-- Einträge werden nie gelöscht, nur ausgeblendet, damit die Nummern bestehender Buchungen stimmen.
+alter table public.events add column if not exists stops jsonb not null default '[]'::jsonb;
+alter table public.events drop constraint if exists events_stops_check;
+alter table public.events add constraint events_stops_check check (jsonb_typeof(stops) = 'array' and jsonb_array_length(stops) <= 8);
+alter table public.signups drop constraint if exists signups_hin_check;
+alter table public.signups add constraint signups_hin_check check (hin between 0 and 19);
+alter table public.signups drop constraint if exists signups_rueck_check;
+alter table public.signups add constraint signups_rueck_check check (rueck between 0 and 19);
+
+-- Name einer Haltestelle (kind 'hin' oder 'rueck'), null wenn unbekannt
+create or replace function public.stop_name(p_stops jsonb, kind text, i int) returns text
+language sql stable security definer set search_path = '' as $$
+  with d as (select coalesce((value::jsonb) -> kind, '[]'::jsonb) l from public.settings where key = 'haltestellen')
+  select case when i is null then null
+    when i < jsonb_array_length(coalesce((select l from d), '[]'::jsonb)) then (select l from d) ->> i
+    else p_stops -> (i - jsonb_array_length(coalesce((select l from d), '[]'::jsonb))) ->> 'name' end;
+$$;
+
+-- Ist die Haltestelle für neue Buchungen wählbar?
+create or replace function public.stop_ok(p_stops jsonb, kind text, i int) returns boolean
+language sql stable security definer set search_path = '' as $$
+  with n as (select coalesce((select jsonb_array_length(coalesce((value::jsonb) -> kind, '[]'::jsonb)) from public.settings where key = 'haltestellen'), 0) n)
+  select i >= 0 and (i < (select n from n)
+    or (p_stops -> (i - (select n from n)) is not null and not coalesce((p_stops -> (i - (select n from n)) ->> 'off')::boolean, false)));
+$$;
 create index if not exists signups_user_idx on public.signups (user_id);
 
 -- Wer angemeldet war und sich wieder abgemeldet hat (Liste für Admins).
@@ -186,7 +218,7 @@ declare
   w record;
   t text;
 begin
-  select * into e from public.events where id = eid;
+  select * into e from public.events where id = eid for update;  -- wie in book(): Plätze nie doppelt vergeben
   if not found or not e.bus then return; end if;
   for w in
     select s.user_id, s.kids, p.email, p.notify_email
@@ -227,8 +259,9 @@ begin
       '<h2>Du stehst auf der Warteliste</h2><p>Der Bus für <b>' || h || '</b> ist voll. Wird ein Platz frei, bekommst du eine E-Mail und hast 24 Stunden Zeit, ihn anzunehmen.</p>');
   else
     perform public.send_mail(p.email, 'Busplatz gebucht: ' || e.title,
-      '<h2>Dein Platz im Bus ist gesichert</h2><p><b>' || h || '</b><br>Einstieg: Haltestelle ' || (s.hin + 1)
-      || coalesce('<br>Rückfahrt bis Haltestelle ' || (s.rueck + 1), '<br>Ohne Rückfahrt')
+      '<h2>Dein Platz im Bus ist gesichert</h2><p><b>' || h || '</b><br>Einstieg: ' || public.html_esc(coalesce(public.stop_name(e.stops, 'hin', s.hin), 'Haltestelle ' || (s.hin + 1)))
+      || case when s.rueck is null then '<br>Ohne Rückfahrt'
+         else '<br>Rückfahrt bis ' || public.html_esc(coalesce(public.stop_name(e.stops, 'rueck', s.rueck), 'Haltestelle ' || (s.rueck + 1))) end
       || case when s.kids > 0 then '<br>Mit ' || s.kids || case when s.kids = 1 then ' Kind' else ' Kindern' end else '' end
       || '</p><p>Kannst du doch nicht? Bitte melde dich in der App ab, dann rückt jemand von der Warteliste nach.</p>');
   end if;
@@ -259,6 +292,11 @@ begin
   select * into old from public.signups where event_id = eid and user_id = uid;
   had_old := found;
   kids := case when e.kids then greatest(0, least(8, coalesce(p_kids, 0))) else 0 end;
+  -- Nicht mehr Kinder als im Profil angegeben; eine ältere Buchung mit mehr Kindern darf bleiben
+  if kids > coalesce((select kids_u16 from public.profiles where id = uid), 0)
+     and not (had_old and kids <= old.kids) then
+    raise exception 'zu_viele_kinder';
+  end if;
 
   if mode = 'nicht' then
     insert into public.signups (event_id, user_id, status, kids, hin, rueck, fahrt, why)
@@ -275,6 +313,10 @@ begin
   elsif mode = 'bus' then
     if not e.bus then raise exception 'kein_bus'; end if;
     if p_hin is null then raise exception 'haltestelle_fehlt'; end if;
+    if not (public.stop_ok(e.stops, 'hin', p_hin) or (had_old and old.hin = p_hin))
+       or (p_rueck is not null and not (public.stop_ok(e.stops, 'rueck', p_rueck) or (had_old and old.rueck = p_rueck))) then
+      raise exception 'haltestelle_unbekannt';
+    end if;
     need := 1 + kids;
     fr := e.seats - public.seats_used(eid, uid);
     holds_old := had_old and ((old.status = 'an' and old.hin is not null) or old.status = 'angebot');
@@ -366,9 +408,10 @@ language plpgsql security definer set search_path = '' as $$
 declare eid bigint;
 begin
   for eid in
-    delete from public.signups where status = 'angebot' and offer_at <= now() - interval '24 hours'
-    returning event_id
+    select distinct event_id from public.signups where status = 'angebot' and offer_at <= now() - interval '24 hours' order by event_id
   loop
+    perform 1 from public.events where id = eid for update;
+    delete from public.signups where event_id = eid and status = 'angebot' and offer_at <= now() - interval '24 hours';
     perform public.promote(eid);
   end loop;
 end;
@@ -385,6 +428,23 @@ begin
 end;
 $$;
 drop trigger if exists events_seats_changed on public.events;
+-- Haltestellen mit Buchungen dürfen nicht verschwinden oder ausgeblendet werden
+create or replace function public.events_check_stops() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.stops is distinct from old.stops and exists (
+    select 1 from public.signups s where s.event_id = new.id and s.status in ('an','warte','angebot')
+      and ((s.hin is not null and public.stop_name(old.stops,'hin',s.hin) is not null and not public.stop_ok(new.stops,'hin',s.hin))
+        or (s.rueck is not null and public.stop_name(old.stops,'rueck',s.rueck) is not null and not public.stop_ok(new.stops,'rueck',s.rueck)))) then
+    raise exception 'haltestelle_belegt';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists events_stops_check on public.events;
+create trigger events_stops_check before update on public.events
+  for each row execute function public.events_check_stops();
+
 create trigger events_seats_changed after update on public.events
   for each row execute function public.events_after_update();
 
@@ -417,7 +477,8 @@ $$;
 -- ------------------------------------------------------------
 
 -- Schritt 2 der Registrierung: Name, Gruppe, Zustimmung. Benachrichtigt den Admin.
-create or replace function public.complete_registration(p_name text, p_grp text) returns void
+drop function if exists public.complete_registration(text, text);
+create or replace function public.complete_registration(p_name text, p_grp text, p_kids int default null) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   p public.profiles%rowtype;
@@ -428,7 +489,8 @@ begin
   if length(trim(coalesce(p_name,''))) < 2 then raise exception 'name_fehlt'; end if;
   update public.profiles set name = left(trim(p_name), 80),
     grp = case when p_grp in ('haes','guggi','beides','passiv') then p_grp else 'haes' end,
-    consent_at = now()
+    consent_at = now(),
+    kids_u16 = case when p_kids between 0 and 8 then p_kids else kids_u16 end
   where id = auth.uid();
   if p.status = 'offen' and p.name = '' then
     -- Steht die bestätigte E-Mail-Adresse auf der Mitgliederliste, direkt freischalten
@@ -483,10 +545,13 @@ begin
   if not public.me_resp() then raise exception 'keine_berechtigung'; end if;
   if p_approver is not null and not public.me_approver() then raise exception 'keine_berechtigung'; end if;
   if uid = auth.uid() and (p_approver is not null or p_role is not null) then raise exception 'eigene_rechte'; end if;
+  -- Die Rolle eines Admins ändert nur ein anderer Admin
+  if p_role is not null and not public.me_approver()
+     and exists (select 1 from public.profiles where id = uid and approver) then raise exception 'keine_berechtigung'; end if;
   update public.profiles set
     grp = case when p_grp in ('haes','guggi','beides','passiv') then p_grp else grp end,
     role = case when p_role in ('mitglied','verantwortlich') then p_role else role end,
-    approver = coalesce(p_approver, approver)
+    approver = case when p_role = 'mitglied' then false else coalesce(p_approver, approver) end
   where id = uid;
 end;
 $$;
@@ -498,8 +563,12 @@ declare eid bigint;
 begin
   if not public.me_resp() then raise exception 'keine_berechtigung'; end if;
   if uid = auth.uid() then raise exception 'eigenes_konto'; end if;
+  if not public.me_approver() and exists (select 1 from public.profiles where id = uid and approver) then
+    raise exception 'keine_berechtigung';  -- Admins entfernt nur ein anderer Admin
+  end if;
+  perform 1 from public.events where bus order by id for update;
   delete from auth.users where id = uid;
-  for eid in select id from public.events where bus loop perform public.promote(eid); end loop;
+  for eid in select id from public.events where bus order by id loop perform public.promote(eid); end loop;
 end;
 $$;
 
@@ -512,8 +581,9 @@ begin
      and not exists (select 1 from public.profiles where approver and status = 'aktiv' and id <> auth.uid()) then
     raise exception 'letzter_admin';
   end if;
+  perform 1 from public.events where bus order by id for update;
   delete from auth.users where id = auth.uid();
-  for eid in select id from public.events where bus loop perform public.promote(eid); end loop;
+  for eid in select id from public.events where bus order by id loop perform public.promote(eid); end loop;
 end;
 $$;
 
@@ -568,7 +638,7 @@ declare n int; t int; a int;
 begin
   if not public.me_approver() then raise exception 'keine_berechtigung'; end if;
   if jsonb_typeof(p_rows) <> 'array' then raise exception 'liste_ungueltig'; end if;
-  if p_replace then delete from public.member_list; end if;
+  if p_replace then delete from public.member_list where true; end if;  -- ohne WHERE lehnt Supabase das Löschen über die App ab
   insert into public.member_list (email, first_name, last_name)
   select distinct on (e) e, left(trim(coalesce(r->>'first_name','')), 80), left(trim(coalesce(r->>'last_name','')), 80)
   from (select lower(trim(r->>'email')) e, r from jsonb_array_elements(p_rows) r) x
@@ -590,7 +660,7 @@ create or replace function public.member_list_clear() returns void
 language plpgsql security definer set search_path = '' as $$
 begin
   if not public.me_approver() then raise exception 'keine_berechtigung'; end if;
-  delete from public.member_list;
+  delete from public.member_list where true;
 end;
 $$;
 
@@ -609,7 +679,7 @@ revoke all on public.member_list from anon, authenticated;
 revoke all on public.cancellations from anon, authenticated;
 
 grant select on public.profiles to authenticated;
-grant update (notify_email) on public.profiles to authenticated;
+grant update (notify_email, kids_u16) on public.profiles to authenticated;
 grant select, insert, update, delete on public.events to authenticated;
 grant select on public.signups to authenticated;
 grant select on public.cancellations to authenticated;
@@ -646,7 +716,7 @@ grant execute on function public.withdraw(bigint) to authenticated;
 grant execute on function public.accept_offer(bigint) to authenticated;
 grant execute on function public.decline_offer(bigint) to authenticated;
 grant execute on function public.event_stats() to authenticated;
-grant execute on function public.complete_registration(text, text) to authenticated;
+grant execute on function public.complete_registration(text, text, int) to authenticated;
 grant execute on function public.approve_member(uuid, text) to authenticated;
 grant execute on function public.reject_member(uuid) to authenticated;
 grant execute on function public.set_member(uuid, text, text, boolean) to authenticated;
@@ -660,6 +730,9 @@ grant execute on function public.member_list_import(jsonb, boolean) to authentic
 grant execute on function public.member_list_count() to authenticated;
 grant execute on function public.member_list_clear() to authenticated;
 revoke execute on function public.approve_listed() from authenticated;
+revoke execute on function public.events_check_stops() from authenticated;
+revoke execute on function public.stop_name(jsonb, text, int) from authenticated;
+revoke execute on function public.stop_ok(jsonb, text, int) from authenticated;
 revoke execute on function public.send_mail(text, text, text) from authenticated;
 revoke execute on function public.promote(bigint) from authenticated;
 revoke execute on function public.expire_offers() from authenticated;

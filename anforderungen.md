@@ -30,6 +30,7 @@
 - Die App prüft bei jeder Anmeldung, ob die E-Mail registriert und freigeschaltet ist.
 - Bei jeder neuen Registrierung bekommt der Admin eine E-Mail. Vorerst ist das nur Heiko.
 - Erst nach der Freischaltung durch den Admin kann sich die Person anmelden.
+- Kinder unter 16 (ergänzt 28.12.): Bei der Registrierung gibt jedes Mitglied die Anzahl seiner Kinder unter 16 an (nur die Zahl). Mehr Kinder kann es bei einem Termin nicht mit anmelden, auch die Datenbank prüft das. Änderbar im Profil. Wer noch nichts angegeben hat, wird bei der Busanmeldung aufs Profil verwiesen. Bestehende Buchungen mit mehr Kindern bleiben gültig.
 - Automatische Freischaltung (ergänzt 23.12.): Der Admin hinterlegt die Mitgliederliste (Vorname, Nachname, E-Mail) in der App unter Verwaltung, Mitglieder (aus Excel kopieren und einfügen oder als CSV-Datei hochladen, auch deutsches Excel mit Semikolon und Umlauten). Steht die bestätigte E-Mail-Adresse einer Registrierung auf der Liste, ist die Person sofort freigeschaltet und bekommt eine E-Mail. Sonst entscheidet der Admin wie bisher. Offene Registrierungen, die nachträglich auf die Liste kommen, werden beim Hochladen ebenfalls freigeschaltet. Die Liste liegt nur in der geschützten Datenbank, nicht im Repository, und nur Admins sehen sie. Der Registrierungslink wird über die WhatsApp-Community verteilt.
 - Erweiterbar: Der Admin kann weiteren Verantwortlichen das Recht "Schaltet Registrierungen frei" geben. Diese bekommen dann ebenfalls die E-Mails und können freischalten. Beim Freischalten wird die Rolle festgelegt (Mitglied oder Verantwortlich).
 - Die Person bekommt eine E-Mail, sobald sie freigeschaltet ist. Eine abgelehnte Registrierung wird gelöscht.
@@ -53,3 +54,8 @@
 - Gibt es einen Anmeldeschluss, z. B. für die Busbestellung?
 - Hosting: Haben wir Zugang zum Webspace der Vereinswebsite?
 - Was war mit "Desweiteren wird, …" gemeint?
+
+## Zusätzliche Haltestellen pro Termin (ergänzt 28.12.)
+- Beim Anlegen oder Bearbeiten eines Termins können Verantwortliche zusätzliche Haltestellen ergänzen (Name und Abfahrt in Minuten vor oder nach der Abfahrtszeit). Sie gelten für Hin- und Rückfahrt dieses Termins.
+- Die festen Haltestellen bleiben wie bisher. Zusätzliche Haltestellen werden nie gelöscht, nur ausgeblendet. Ausblenden geht erst, wenn niemand mehr dort gebucht ist (prüft auch die Datenbank).
+- Buslisten, kopierte Listen, Bestätigungsseite und Bestätigungs-E-Mail zeigen die Namen der Haltestellen.

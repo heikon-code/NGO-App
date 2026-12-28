@@ -1,0 +1,30 @@
+{
+  // Lokale Testdatenbank für die automatischen Tests. Läuft nur in Docker,
+  // hat keine Verbindung zum echten Supabase-Projekt des Vereins.
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "vereins-app-tests",
+  "api": { "enabled": true, "port": 54321, "schemas": ["public"], "max_rows": 1000 },
+  "db": {
+    "port": 54322,
+    "major_version": 17,
+    "migrations": { "enabled": false },
+    "seed": { "enabled": false }
+  },
+  // Fängt alle Anmelde-E-Mails ab, es wird nichts wirklich verschickt
+  "local_smtp": { "enabled": true, "port": 54324 },
+  "realtime": { "enabled": false },
+  "studio": { "enabled": false },
+  "storage": { "enabled": false },
+  "edge_runtime": { "enabled": false },
+  "analytics": { "enabled": false },
+  // Gleiche Einstellungen wie in docs/EINRICHTUNG.md, nur ohne Versandlimits
+  "auth": {
+    "enabled": true,
+    "site_url": "http://127.0.0.1:4173/",
+    "additional_redirect_urls": ["http://127.0.0.1:4173/"],
+    "minimum_password_length": 8,
+    "enable_signup": true,
+    "rate_limit": { "email_sent": 1000, "token_refresh": 10000, "sign_in_sign_ups": 10000, "token_verifications": 10000 },
+    "email": { "enable_signup": true, "enable_confirmations": true, "max_frequency": "1s" }
+  }
+}

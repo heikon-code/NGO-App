@@ -20,10 +20,10 @@ const sb=(CFG.supabaseUrl&&CFG.supabaseKey&&window.supabase)?window.supabase.cre
 let S={members:[],events:[],signups:{},pending:[],stats:{},me:null,profile:null,mlist:null};
 let down=null,session=null,booted=false,authMode=null,authInfo='',loadErr='',busy=false;
 const save=()=>{};
-const mapEvent=r=>({id:String(r.id),date:r.date,time:(r.time||'').slice(0,5),title:r.title,place:r.place,haes:r.haes,guggi:r.guggi,bus:r.bus,hin:r.hin||'',rueck:r.rueck||'',seats:r.seats,maske:r.maske,u18:r.u18||'',pflicht:r.pflicht,kids:r.kids,note:r.note||''});
+const mapEvent=r=>({id:String(r.id),date:r.date,time:(r.time||'').slice(0,5),title:r.title,place:r.place,haes:r.haes,guggi:r.guggi,bus:r.bus,hin:r.hin||'',rueck:r.rueck||'',seats:r.seats,maske:r.maske,u18:r.u18||'',pflicht:r.pflicht,kids:r.kids,note:r.note||'',stops:Array.isArray(r.stops)?r.stops:[]});
 const mapSignup=r=>({s:r.status,kids:r.kids,hin:r.hin==null?'':String(r.hin),rueck:r.rueck==null?'':String(r.rueck),fahrt:r.fahrt||0,why:r.why||'',ts:Date.parse(r.created_at),offerAt:r.offer_at?Date.parse(r.offer_at):null});
 const mapMember=r=>({id:r.id,name:r.name,email:r.email,role:r.role,group:r.grp,status:r.status,approver:r.approver,notify:r.notify_email,at:Date.parse(r.created_at)});
-const ERR={nicht_freigeschaltet:'Dein Zugang ist noch nicht freigeschaltet.',zu_wenig_plaetze:'Es sind nicht mehr genug Plätze frei.',angebot_abgelaufen:'Das Angebot ist leider abgelaufen.',keine_berechtigung:'Dafür fehlt dir die Berechtigung.',eigene_rechte:'Deine eigenen Rechte kannst du nicht ändern.',eigenes_konto:'Dein eigenes Konto kannst du hier nicht entfernen.',letzter_admin:'Du bist der einzige Admin. Gib das Recht zum Freischalten erst an jemand anderen weiter.',name_fehlt:'Bitte gib deinen Namen an.',haltestelle_fehlt:'Bitte wähle eine Haltestelle.',kein_bus:'Für diesen Termin fährt kein Bus.'};
+const ERR={nicht_freigeschaltet:'Dein Zugang ist noch nicht freigeschaltet.',zu_wenig_plaetze:'Es sind nicht mehr genug Plätze frei.',angebot_abgelaufen:'Das Angebot ist leider abgelaufen.',keine_berechtigung:'Dafür fehlt dir die Berechtigung.',eigene_rechte:'Deine eigenen Rechte kannst du nicht ändern.',eigenes_konto:'Dein eigenes Konto kannst du hier nicht entfernen.',letzter_admin:'Du bist der einzige Admin. Gib das Recht zum Freischalten erst an jemand anderen weiter.',name_fehlt:'Bitte gib deinen Namen an.',haltestelle_belegt:'Eine Haltestelle mit Buchungen kann nicht ausgeblendet werden.',haltestelle_unbekannt:'Diese Haltestelle gibt es für den Termin nicht.',zu_viele_kinder:'So viele Kinder hast du in deinem Profil nicht angegeben.',haltestelle_fehlt:'Bitte wähle eine Haltestelle.',kein_bus:'Für diesen Termin fährt kein Bus.'};
 function errText(e){const m=String(e?.message||e||'');for(const k in ERR)if(m.includes(k))return ERR[k];
   if(/Invalid login credentials/i.test(m))return 'E-Mail-Adresse oder Passwort stimmt nicht.';
   if(/security purposes|rate limit/i.test(m))return 'Bitte warte kurz und versuch es dann noch einmal.';
@@ -109,7 +109,12 @@ function tally(e){
   let an=0,ab=0,kids=0,bus=0,wait=0,offer=0;S.members.forEach(m=>{const x=sg(e.id,m.id);if(!x)return;if(x.s==='an'){an++;kids+=x.kids||0;if(onBus(x))bus++}else if(x.s==='ab')ab++;else if(x.s==='warte')wait++;else if(x.s==='angebot')offer++});return{an,ab,kids,bus,wait,offer,ohne:an-bus,open:S.members.length-an-ab-wait-offer-absagen(e).filter(a=>!sg(e.id,a.m.id)).length}}
 
 function addMin(t,min){if(!t)return'';const[h,m]=t.split(':').map(Number);let x=(h*60+m+min+1440)%1440;return String(Math.floor(x/60)).padStart(2,'0')+':'+String(x%60).padStart(2,'0')}
-const stopTime=(e,fahrt,i)=>addMin(times(e.hin)[fahrt]||times(e.hin)[0]||'',HIN_OFF[i]);
+// Feste Haltestellen aus config.js plus zusätzliche Haltestellen des Termins (werden nie gelöscht, nur ausgeblendet)
+const hinStops=e=>HIN.map((n,i)=>({i,n,m:HIN_OFF[i]||0})).concat((e.stops||[]).map((x,j)=>({i:HIN.length+j,n:x.name,m:Number(x.min)||0,off:!!x.off,extra:1})));
+const rueckStops=e=>RUECK.map((n,i)=>({i,n})).concat((e.stops||[]).map((x,j)=>({i:RUECK.length+j,n:x.name,off:!!x.off,extra:1})));
+const hinName=(e,i)=>hinStops(e)[Number(i)]?.n||'Haltestelle '+(Number(i)+1);
+const rueckName=(e,i)=>rueckStops(e)[Number(i)]?.n||'Haltestelle '+(Number(i)+1);
+const stopTime=(e,fahrt,i)=>addMin(times(e.hin)[fahrt]||times(e.hin)[0]||'',hinStops(e)[Number(i)]?.m||0);
 const dateLong=e=>{const d=pd(e.date);return `${DAYS[d.getDay()]}, ${d.getDate()}. ${MONL[d.getMonth()]}`};
 const DAY=864e5;
 const untilDate=x=>new Date((x.offerAt||Date.now())+DAY);
@@ -151,7 +156,7 @@ function tags(e){const a=[];
   if(e.note)h+=`<span class="tag">${esc(e.note)}</span>`;
   return h?`<div class="tags">${h}</div>`:''}
 function busLine(x,e){const h=times(e.hin);const f=h.length>1?`Fahrt ${(x.fahrt||0)+1} · `:'';
-  return `${f}ab ${esc(HIN[x.hin])}${x.kids?' · '+plural(x.kids,'Kind','Kinder'):''}`}
+  return `${f}ab ${esc(hinName(e,x.hin))}${x.kids?' · '+plural(x.kids,'Kind','Kinder'):''}`}
 function evCard(e){
   const x=sg(e.id,S.me),tl=tally(e),h=times(e.hin),r=times(e.rueck),fr=e.bus?free(e):0,full=e.bus&&fr===0;
   const badges=[e.pflicht?'<span class="badge">PFLICHT</span>':'',full?'<span class="badge full">BUS VOLL</span>':'',own(e)?'<span class="badge home">Bei uns</span>':''].join('');
@@ -196,6 +201,8 @@ function renderLogin(){
     <form id="reg2Form"><input type="email" name="username" autocomplete="username" value="${esc(S.profile.email)}" hidden>
     <label class="l" for="rN">Vor- und Nachname</label><input class="inp" id="rN" required minlength="2" autocomplete="name">
     <label class="l" for="rG">Ich bin dabei als</label><select class="inp" id="rG">${Object.entries(GROUPS).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select>
+    <label class="l" for="rK">Eigene Kinder unter 16</label><select class="inp" id="rK">${[0,1,2,3,4,5,6,7,8].map(n=>`<option value="${n}" >${n===0?'Keine':n}</option>`).join('')}</select>
+    <p class="small muted" style="margin:6px 0 0">Nur die Anzahl. So viele Kinder kannst du bei Terminen mit anmelden. Änderbar im Profil.</p>
     <label class="l" for="rP">Passwort wählen</label><input class="inp" id="rP" name="new-password" type="password" required minlength="8" autocomplete="new-password">
     <p class="small muted" style="margin:6px 0 0">Mindestens 8 Zeichen. Dein Browser oder der Google Passwortmanager kann es speichern.</p>
     <label class="chk" style="margin-top:12px;align-items:flex-start"><input type="checkbox" id="rC" required style="margin-top:3px"> <span>Ich habe die <button type="button" class="link" data-legal="ds" style="padding:0;min-height:0">Datenschutzhinweise</button> gelesen und bin einverstanden, dass meine Angaben für die Busplanung gespeichert werden.</span></label>
@@ -244,6 +251,8 @@ function renderProfil(){const m=me();
   <div style="flex:1"><h2>${esc(m.name)}</h2><div class="small muted">${esc(m.email)}</div><div class="tags"><span class="tag">${GROUPS[m.group]}</span>${m.role==='verantwortlich'?'<span class="tag warn">Verantwortlich</span>':''}${m.approver?'<span class="tag warn">Admin</span>':''}</div></div></div>
   <div class="card"><h2>Benachrichtigungen</h2><p class="small" style="margin:6px 0 0">Wird ein Busplatz für dich frei, bekommst du eine E-Mail. Handy-Mitteilungen folgen in einer späteren Version.</p>
   <label class="chk" style="margin-top:8px"><input type="checkbox" id="nMail" ${S.profile?.notify_email!==false?'checked':''}> E-Mail bei freiem Busplatz</label></div>
+  <div class="card"><h2>Kinder</h2><p class="small" style="margin:6px 0 0">So viele Kinder unter 16 kannst du bei Terminen mit anmelden. Gespeichert wird nur die Anzahl.</p>
+  <label class="l" for="pK">Eigene Kinder unter 16</label><select class="inp" id="pK">${S.profile?.kids_u16==null?'<option value="" selected>Bitte auswählen</option>':''}${[0,1,2,3,4,5,6,7,8].map(n=>`<option value="${n}" ${S.profile?.kids_u16===n?'selected':''}>${n===0?'Keine':n}</option>`).join('')}</select></div>
   <div class="card"><h2>Passwort</h2><form id="pwForm"><input type="email" name="username" autocomplete="username" value="${esc(m.email)}" hidden>
   <label class="l" for="cP">Neues Passwort</label><input class="inp" id="cP" name="new-password" type="password" minlength="8" required autocomplete="new-password">
   <button class="btn sec" type="submit" style="margin-top:10px">Passwort ändern</button></form></div>
@@ -259,14 +268,14 @@ function renderDone(){
   if(k==='bus'||k==='accept'||k==='change'){
     const f=x.fahrt||0,i=Number(x.hin);
     top=[k==='change'?'Änderung gespeichert':'Du bist dabei!',k==='accept'?'Du hast den freien Platz angenommen. Eine Bestätigung kommt auch per E-Mail.':'Dein Platz im Bus ist gesichert. Eine Bestätigung kommt auch per E-Mail.'];
-    body=`<div class="card">${evHead}<dl class="facts2"><dt>Abfahrt</dt><dd><b>${uhr(stopTime(e,f,i))}</b> · Haltestelle ${i+1}<br>${esc(HIN[i])}</dd>
-      <dt>Rückfahrt</dt><dd>${x.rueck!==''?`<b>${uhr(r[f]||r[0])}</b> · bis Haltestelle ${Number(x.rueck)+1}<br>${esc(RUECK[x.rueck])}`:'Ich fahre nicht mit zurück'}</dd>
+    body=`<div class="card">${evHead}<dl class="facts2"><dt>Abfahrt</dt><dd><b>${uhr(stopTime(e,f,i))}</b> · Haltestelle ${i+1}<br>${esc(hinName(e,i))}</dd>
+      <dt>Rückfahrt</dt><dd>${x.rueck!==''?`<b>${uhr(r[f]||r[0])}</b> · bis Haltestelle ${Number(x.rueck)+1}<br>${esc(rueckName(e,x.rueck))}`:'Ich fahre nicht mit zurück'}</dd>
       <dt>Plätze</dt><dd><b>${1+(x.kids||0)}</b> · ${x.kids?'du und '+plural(x.kids,'Kind','Kinder'):'nur du'}</dd></dl></div>
       <div class="hint">${I.info}<span>Kannst du doch nicht? Bitte rechtzeitig abmelden, dann rückt jemand von der Warteliste nach.</span></div>`;
     btns=`<button class="btn big" data-home="1">Zurück zu den Terminen</button><button class="btn ghost" style="height:48px" data-cancel="${e.id}">Wieder abmelden</button>`;
   }else if(k==='warte'){cls='wait';
     top=['Du stehst auf der Warteliste',`Der Bus ist voll. Du bist auf Platz ${waitPos(e,S.me)}.`];
-    body=`<div class="card">${evHead}<dl class="facts2"><dt>Einstieg</dt><dd>Haltestelle ${Number(x.hin)+1} · ${esc(HIN[x.hin])}</dd><dt>Plätze</dt><dd><b>${1+(x.kids||0)}</b> · ${x.kids?'du und '+plural(x.kids,'Kind','Kinder'):'nur du'}</dd></dl></div>
+    body=`<div class="card">${evHead}<dl class="facts2"><dt>Einstieg</dt><dd>Haltestelle ${Number(x.hin)+1} · ${esc(hinName(e,x.hin))}</dd><dt>Plätze</dt><dd><b>${1+(x.kids||0)}</b> · ${x.kids?'du und '+plural(x.kids,'Kind','Kinder'):'nur du'}</dd></dl></div>
       <div class="hint">${I.info}<span>Wird ein Platz frei, bekommst du eine E-Mail und eine Handy-Mitteilung. Dann hast du 24 Stunden Zeit, ihn anzunehmen oder freizugeben.</span></div>`;
     btns=`<button class="btn big" data-home="1">Zurück zu den Terminen</button><button class="btn ghost" style="height:48px" data-cancel="${e.id}">Von der Warteliste nehmen</button>`;
   }else if(k==='ohne'){
@@ -291,7 +300,7 @@ function renderOffer(){
   <div style="padding-top:20px"><div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:#8a5a00">Warteliste · Platz 1</div><h2 style="font-size:34px;margin-top:4px">Ein Platz ist frei!</h2>
   <p style="margin:6px 0 0;color:#3b4a41">Jemand hat sich abgemeldet. Du stehst ganz vorne auf der Warteliste und kannst den Platz jetzt übernehmen.</p></div>
   <article class="card" style="margin-top:16px"><div class="small muted" style="font-weight:600">${dateLong(e).toUpperCase()} · ${e.time?uhr(e.time).toUpperCase():''}</div><h3 style="font-size:23px">${esc(e.title)}</h3>
-  <div class="small muted">${esc(e.place)} · Abfahrt ${uhr(stopTime(e,f,i))} ab ${esc(HIN[i])}</div>
+  <div class="small muted">${esc(e.place)} · Abfahrt ${uhr(stopTime(e,f,i))} ab ${esc(hinName(e,i))}</div>
   <div class="clock">${I.clock('#8a5a00',26)}<div>Reserviert für dich noch<b>${hh} Std. ${mm} Min.</b></div></div></article>
   <div class="stack" style="margin-top:20px"><button class="btn big" data-accept="${e.id}">Platz annehmen</button><button class="btn sec" style="height:48px" data-decline="${e.id}">Platz freigeben</button>
   <p class="small muted" style="text-align:center;margin:0">Ohne Antwort geht der Platz am ${fmtUntil(x)} an die nächste Person.</p></div></div>`;
@@ -325,7 +334,7 @@ function renderCancels(){
   ${rows.length?`<table class="cancels">${rows.map(r=>`<tr><td><b>${esc(r.m.name)}</b><br>${esc(r.e.title)}<br><small>${dateLong(r.e)}</small></td><td class="n">${leadTxt(r.e,r.at)}<br><small>${whenTxt(r.at)}</small></td></tr>`).join('')}</table>`:'<p class="empty" style="padding:20px 0">Bisher hat sich niemand wieder abgemeldet.</p>'}</section>
   <p class="demo">Wer sich wieder anmeldet, verschwindet aus der Liste. Diese Seite sehen nur Admins.</p>`;
 }
-function stopCounts(e){const ups=HIN.map(()=>0),downs=RUECK.map(()=>0);let noRet=0;
+function stopCounts(e){const ups=hinStops(e).map(()=>0),downs=rueckStops(e).map(()=>0);let noRet=0;
   S.members.forEach(m=>{const x=sg(e.id,m.id);if(!onBus(x))return;const n=1+(x.kids||0);ups[x.hin]+=n;if(x.rueck!==''&&x.rueck!=null)downs[x.rueck]+=n;else noRet+=n});return{ups,downs,noRet}}
 function renderAdm(){
   const e=ev(adm);if(!e){adm=null;return renderVerw()}
@@ -336,8 +345,8 @@ function renderAdm(){
   if(atab==='bus'){
     if(!e.bus)body='<div class="card"><p style="margin:0">Für diesen Termin fährt kein Bus. Treffpunkt vor Ort.</p></div>';
     else{const c=stopCounts(e);
-      body=h.map((hv,f)=>`<section class="card"><h2 style="font-size:20px">Hinfahrt${h.length>1?' '+(f+1):''} · Abfahrt ${uhr(hv)}</h2><table>${HIN.map((n,i)=>{const cnt=S.members.filter(m=>{const x=sg(e.id,m.id);return onBus(x)&&Number(x.hin)===i&&(x.fahrt||0)===f}).reduce((s,m)=>s+1+(sg(e.id,m.id).kids||0),0);return `<tr><td>${i+1} · ${esc(n)} <small>${dot(addMin(hv,HIN_OFF[i]))}</small></td><td class="n">${cnt}</td></tr>`}).join('')}</table></section>`).join('')
-      +`<section class="card" style="margin-top:10px"><h2 style="font-size:20px">Rückfahrt · ${r.length?r.map(uhr).join(' / '):'offen'}</h2><table>${RUECK.map((n,i)=>`<tr><td>${i+1} · ${esc(n)}</td><td class="n">${c.downs[i]}</td></tr>`).join('')}</table>${c.noRet?`<div class="small muted" style="margin-top:4px">${plural(c.noRet,'Person','Personen')} ohne Rückfahrt</div>`:''}</section>`;}
+      body=h.map((hv,f)=>`<section class="card"><h2 style="font-size:20px">Hinfahrt${h.length>1?' '+(f+1):''} · Abfahrt ${uhr(hv)}</h2><table>${hinStops(e).map(({i,n,m,off})=>{const cnt=S.members.filter(mb=>{const x=sg(e.id,mb.id);return onBus(x)&&Number(x.hin)===i&&(x.fahrt||0)===f}).reduce((s,mb)=>s+1+(sg(e.id,mb.id).kids||0),0);return off&&!cnt?'':`<tr><td>${i+1} · ${esc(n)} <small>${dot(addMin(hv,m))}</small></td><td class="n">${cnt}</td></tr>`}).join('')}</table></section>`).join('')
+      +`<section class="card" style="margin-top:10px"><h2 style="font-size:20px">Rückfahrt · ${r.length?r.map(uhr).join(' / '):'offen'}</h2><table>${rueckStops(e).map(({i,n,off})=>off&&!c.downs[i]?'':`<tr><td>${i+1} · ${esc(n)}</td><td class="n">${c.downs[i]}</td></tr>`).join('')}</table>${c.noRet?`<div class="small muted" style="margin-top:4px">${plural(c.noRet,'Person','Personen')} ohne Rückfahrt</div>`:''}</section>`;}
   }else if(atab==='teil'){
     const ins=S.members.filter(m=>sg(e.id,m.id)?.s==='an');
     body=`<section class="card"><table><tr><th>${plural(ins.length,'Person','Personen')} dabei</th><th class="n">${e.bus?'Bus':''}</th></tr>${ins.map(m=>{const x=sg(e.id,m.id);return `<tr><td>${esc(m.name)}${x.kids?` <small>+${plural(x.kids,'Kind','Kinder')}</small>`:''}<br><small>${GROUPS[m.group]}</small></td><td class="n" style="font-weight:500">${e.bus?(onBus(x)?'ab '+(Number(x.hin)+1):'<small>ohne</small>'):''}</td></tr>`}).join('')||'<tr><td>Noch niemand</td><td></td></tr>'}</table></section>`;
@@ -353,6 +362,12 @@ function renderAdm(){
   <div class="pad">${tiles}${tabs}${body}<div class="row" style="margin-top:12px"><button class="btn" data-copy="${e.id}">${e.bus?'Liste für Busfahrer':'Liste kopieren'}</button><button class="btn sec" data-edit="${e.id}">${e.bus?'Plätze ändern':'Bearbeiten'}</button></div>
   <p class="demo">Die Liste wird in die Zwischenablage kopiert, z. B. für WhatsApp.</p></div>`;
 }
+function stopBooked(e,j){if(!e.id)return 0;const hi=HIN.length+j,ri=RUECK.length+j;return S.members.filter(m=>{const x=sg(e.id,m.id);return x&&['an','warte','angebot'].includes(x.s)&&(Number(x.hin)===hi&&x.hin!==''||Number(x.rueck)===ri&&x.rueck!=='')}).length}
+function stopRow(e,x,j){const m=Number(x?.min)||0,b=x?stopBooked(e,j):0;
+  return `<div class="xstop" data-j="${x?j:'neu'}" style="border:1px solid var(--border);border-radius:12px;padding:8px;margin-top:6px">
+  <input class="inp xs-n" aria-label="Name der Haltestelle" value="${esc(x?.name||'')}" placeholder="z. B. Parkplatz Stegen" ${x?'readonly':''}>
+  <div class="grid2" style="margin-top:6px"><input class="inp xs-m" type="number" min="0" max="180" inputmode="numeric" aria-label="Minuten" value="${Math.abs(m)}"><select class="inp xs-d" aria-label="vor oder nach der Abfahrt"><option value="-1" ${m<=0?'selected':''}>Min. vorher</option><option value="1" ${m>0?'selected':''}>Min. nachher</option></select></div>
+  ${x?`<label class="chk small" style="margin-top:6px"><input type="checkbox" class="xs-off" ${x.off?'checked':''} ${b&&!x.off?'disabled':''}> Ausblenden${b?` <span class="muted">(${b} gebucht, erst wieder möglich, wenn niemand mehr dort gebucht ist)</span>`:''}</label>`:'<button class="link" type="button" data-rmstop="1">Entfernen</button>'}</div>`}
 function renderForm(e0){
   const e=e0||{seats:50,title:'',date:'2027-01-09',time:'14:11',place:'',note:'',haes:true,guggi:false,bus:true,hin:'',rueck:'',maske:false,u18:'',pflicht:false,kids:false};
   const cb=(id,l,v)=>`<label class="chk"><input type="checkbox" id="${id}" ${v?'checked':''}> ${l}</label>`;
@@ -361,6 +376,8 @@ function renderForm(e0){
   <div class="grid2"><div><label class="l" for="fD">Datum</label><input class="inp" id="fD" type="date" required value="${esc(e.date)}"></div><div><label class="l" for="fB">Beginn</label><input class="inp" id="fB" type="time" value="${esc(e.time)}"></div></div>
   <label class="l" for="fP">Wo</label><input class="inp" id="fP" value="${esc(e.place)}" placeholder="Gastgeber oder Halle">
   <div class="grid2"><div><label class="l" for="fH">Bus Hinfahrt</label><input class="inp" id="fH" value="${esc(e.hin.replace('|',' & '))}" placeholder="z. B. 10:15 & 11:00"></div><div><label class="l" for="fR">Bus Rückfahrt</label><input class="inp" id="fR" value="${esc(e.rueck.replace('|',' & '))}" placeholder="z. B. 17:30 & 23:00"></div></div>
+  <div class="l">Zusätzliche Haltestellen für diesen Termin</div><p class="small muted" style="margin:2px 0 6px">Gelten für Hin- und Rückfahrt, zusätzlich zu ${HIN.map(esc).join(', ')}. Abfahrt dort in Minuten vor oder nach der Abfahrtszeit oben.</p>
+  <div id="fStops">${(e.stops||[]).map((x,j)=>stopRow(e,x,j)).join('')}</div><button class="btn sec" type="button" data-addstop="1" style="margin-top:6px">+ Haltestelle hinzufügen</button>
   <label class="l" for="fS">Plätze im Bus</label><input class="inp" id="fS" type="number" min="0" inputmode="numeric" value="${esc(e.seats||50)}">
   <div style="margin-top:10px">${cb('cBus','Bus fährt',e.bus)}${cb('cHaes','Häs',e.haes)}${cb('cGuggi','Guggis',e.guggi)}${cb('cMaske','Maske mitbringen',e.maske)}${cb('cPfl','Pflichttermin',e.pflicht)}${cb('fK','Kinder können mit angemeldet werden',e.kids)}</div>
   <label class="l" for="fU">U18</label><select class="inp" id="fU">${[['','keine Angabe'],['X','nur mit Erziehungsberechtigten'],['(X)','eingeschränkt'],['n.O.','noch offen']].map(([v,l])=>`<option value="${v}" ${e.u18===v?'selected':''}>${l}</option>`).join('')}</select>
@@ -406,6 +423,8 @@ function render(){
   if(down){$('app').innerHTML=renderDown();$('nav').innerHTML='';return}
   const m=me();
   if(!m||authMode==='newpw'){$('app').innerHTML=renderLogin();$('nav').innerHTML='';return}
+  // Bestätigungsseite nur zeigen, solange es Termin und Anmeldung dazu noch gibt
+  if(view==='done'&&(!ev(done.id)||(!sg(done.id,S.me)&&!['ab','frei','decline'].includes(done.kind))))view='termine';
   const full=view==='done'||view==='offer';
   if(!isResp()&&view==='verw')view='termine';
   $('app').innerHTML=(loadErr?`<div class="loaderr">${esc(loadErr)} <button class="link" data-refresh="1">Neu laden</button></div>`:'')+(view==='done'?renderDone():view==='offer'?renderOffer():view==='meine'?renderMeine():view==='profil'?renderProfil():view==='verw'?renderVerw():renderTermine());
@@ -436,6 +455,7 @@ function offerSheet(){const o=myOffers();
 function openBook(id){const e=ev(id),x=sg(id,S.me)||{};
   bk={id,mode:x.s==='ab'?'nicht':(onBus(x)||x.s==='warte'||x.s==='angebot')?'bus':x.s==='an'?'ohne':(e.bus?'bus':'ohne'),
     hin:x.hin!==''&&x.hin!=null?Number(x.hin):0,rueck:x.s&&x.hin!==''&&x.hin!=null?(x.rueck===''?'':Number(x.rueck)):3,fahrt:x.fahrt||0,kids:x.kids||0,why:x.why||''};
+  bk.maxk=Math.max(S.profile?.kids_u16??0,x.kids||0);bk.kset=S.profile?.kids_u16!=null||(x.kids||0)>0;
   renderBook(true)}
 function renderBook(first){
   const e=ev(bk.id),x=sg(e.id,S.me),h=times(e.hin),r=times(e.rueck),fr=free(e,S.me),need=1+(e.kids?bk.kids:0);
@@ -444,11 +464,12 @@ function renderBook(first){
   let mid='';
   if(bk.mode==='bus'){
     if(h.length>1)mid+=`<div class="lbl">Welche Fahrt?</div><div class="seg" style="margin-top:6px">${h.map((v,i)=>`<button data-fahrt="${i}" aria-pressed="${bk.fahrt===i}">${dot(v)} bis ${dot(r[i]||r[0]||'')}</button>`).join('')}</div>`;
-    mid+=`<fieldset style="border:0;padding:0;margin:0"><legend class="lbl" style="padding:0">Hinfahrt: Einstieg</legend><div class="stops" style="margin-top:6px">${HIN.map((n,i)=>`<label class="stop"><input type="radio" name="hin" value="${i}" ${bk.hin===i?'checked':''}><span><b>${i+1}</b> · ${esc(n)}</span><em>${dot(stopTime(e,bk.fahrt,i))}</em></label>`).join('')}</div></fieldset>
-    <label class="lbl" for="bR" style="display:block">Rückfahrt: Ausstieg${r.length?' · ab '+uhr(r[bk.fahrt]||r[0]):''}</label><select class="inp" id="bR" style="margin-top:6px">${RUECK.map((n,i)=>`<option value="${i}" ${bk.rueck===i?'selected':''}>${i+1} · ${esc(n)}</option>`).join('')}<option value="" ${bk.rueck===''?'selected':''}>Ich fahre nicht mit zurück</option></select>`;
+    mid+=`<fieldset style="border:0;padding:0;margin:0"><legend class="lbl" style="padding:0">Hinfahrt: Einstieg</legend><div class="stops" style="margin-top:6px">${hinStops(e).filter(st=>!st.off||st.i===bk.hin).map(({i,n})=>`<label class="stop"><input type="radio" name="hin" value="${i}" ${bk.hin===i?'checked':''}><span><b>${i+1}</b> · ${esc(n)}</span><em>${dot(stopTime(e,bk.fahrt,i))}</em></label>`).join('')}</div></fieldset>
+    <label class="lbl" for="bR" style="display:block">Rückfahrt: Ausstieg${r.length?' · ab '+uhr(r[bk.fahrt]||r[0]):''}</label><select class="inp" id="bR" style="margin-top:6px">${rueckStops(e).filter(st=>!st.off||st.i===bk.rueck).map(({i,n})=>`<option value="${i}" ${bk.rueck===i?'selected':''}>${i+1} · ${esc(n)}</option>`).join('')}<option value="" ${bk.rueck===''?'selected':''}>Ich fahre nicht mit zurück</option></select>`;
   }
-  if(bk.mode!=='nicht'&&e.kids)mid+=`<div class="stepper"><div class="tx"><b style="font-size:14px">Kinder mitnehmen</b><div style="font-size:12.5px;color:var(--mute)">${bk.mode==='bus'?'Jedes Kind braucht einen eigenen Platz':'Anzahl Kinder, ohne Namen'}</div></div>
-    <button type="button" data-kid="-1" aria-label="Ein Kind weniger" ${bk.kids<1?'disabled':''}>−</button><b class="n" aria-live="polite">${bk.kids}</b><button type="button" class="plus" data-kid="1" aria-label="Ein Kind mehr">+</button></div>`;
+  if(bk.mode!=='nicht'&&e.kids&&!bk.kset)mid+=`<p class="small" style="margin:10px 0 0">Kinder mitnehmen? Trag zuerst in deinem <button class="link" data-kidprof="1">Profil</button> ein, wie viele Kinder unter 16 du hast.</p>`;
+  if(bk.mode!=='nicht'&&e.kids&&bk.maxk>0)mid+=`<div class="stepper"><div class="tx"><b style="font-size:14px">Kinder mitnehmen</b><div style="font-size:12.5px;color:var(--mute)">${bk.mode==='bus'?'Jedes Kind braucht einen eigenen Platz':'Anzahl Kinder, ohne Namen'}</div></div>
+    <button type="button" data-kid="-1" aria-label="Ein Kind weniger" ${bk.kids<1?'disabled':''}>−</button><b class="n" aria-live="polite">${bk.kids}</b><button type="button" class="plus" data-kid="1" aria-label="Ein Kind mehr" ${bk.kids>=bk.maxk?'disabled':''}>+</button></div>`;
   if(bk.mode==='nicht')mid+=`<label class="lbl" for="bW" style="display:block">${e.pflicht?'Pflichttermin: Grund für die Absage':'Grund (freiwillig)'}</label><input class="inp" id="bW" style="margin-top:6px" value="${esc(bk.why)}" placeholder="z. B. krank, Arbeit">`;
   let label,note='',dis=false;
   if(bk.mode==='bus'){
@@ -470,15 +491,15 @@ function renderBook(first){
 }
 function copyList(id){
   const e=ev(id),d=pd(e.date),ins=S.members.filter(m=>sg(id,m.id)?.s==='an');let txt=`${e.title}, ${DAYL[d.getDay()]} ${d.getDate()}. ${MON[d.getMonth()]}\n`;
-  if(e.bus){const h=times(e.hin);h.forEach((hv,f)=>{txt+=`\nHinfahrt${h.length>1?' '+(f+1):''} ${dot(hv)} Uhr\n`;HIN.forEach((n,i)=>{const p=ins.filter(m=>{const x=sg(id,m.id);return onBus(x)&&Number(x.hin)===i&&(x.fahrt||0)===f});const c=p.reduce((s,m)=>s+1+(sg(id,m.id).kids||0),0);txt+=`${i+1} · ${n} (${dot(addMin(hv,HIN_OFF[i]))}): ${c} Pers.\n`})});
-    const c=stopCounts(e);txt+=`\nRückfahrt ${times(e.rueck).map(dot).join(' / ')} Uhr\n`+RUECK.map((n,i)=>`${i+1} · ${n}: ${c.downs[i]} Pers.`).join('\n')+(c.noRet?`\nOhne Rückfahrt: ${c.noRet}`:'')}
+  if(e.bus){const h=times(e.hin);h.forEach((hv,f)=>{txt+=`\nHinfahrt${h.length>1?' '+(f+1):''} ${dot(hv)} Uhr\n`;hinStops(e).forEach(({i,n,m:mm,off})=>{const p=ins.filter(m=>{const x=sg(id,m.id);return onBus(x)&&Number(x.hin)===i&&(x.fahrt||0)===f});const c=p.reduce((s,m)=>s+1+(sg(id,m.id).kids||0),0);if(off&&!c)return;txt+=`${i+1} · ${n} (${dot(addMin(hv,mm))}): ${c} Pers.\n`})});
+    const c=stopCounts(e);txt+=`\nRückfahrt ${times(e.rueck).map(dot).join(' / ')} Uhr\n`+rueckStops(e).filter(({i,off})=>!off||c.downs[i]).map(({i,n})=>`${i+1} · ${n}: ${c.downs[i]} Pers.`).join('\n')+(c.noRet?`\nOhne Rückfahrt: ${c.noRet}`:'')}
   else txt+=`Dabei: ${ins.length}\n`+ins.map(m=>'- '+m.name+(sg(id,m.id).kids?` (+${sg(id,m.id).kids} Kinder)`:'')).join('\n');
   (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>toast('Liste kopiert')).catch(()=>toast('Kopieren nicht möglich'));
 }
 
 function legalSheet(k){const v=CFG.verein||{};
   const ds=`<p><b>Verantwortlich:</b> ${esc(v.name||'Narrengilde Oberried 1949 e.V.')}${v.adresse?', '+esc(v.adresse):''}${v.kontakt?'<br>Kontakt: '+esc(v.kontakt):''}</p>
-  <p><b>Was wir speichern:</b> Name, E-Mail-Adresse, Gruppe (Häs, Guggi, passiv), Rolle in der App, deine Zu- und Absagen mit Haltestelle, Fahrt und Anzahl der mitfahrenden Kinder (ohne Namen) sowie den Zeitpunkt deiner Zustimmung.</p>
+  <p><b>Was wir speichern:</b> Name, E-Mail-Adresse, Gruppe (Häs, Guggi, passiv), Anzahl deiner Kinder unter 16 (ohne Namen und Geburtsdaten), Rolle in der App, deine Zu- und Absagen mit Haltestelle, Fahrt und Anzahl der mitfahrenden Kinder (ohne Namen) sowie den Zeitpunkt deiner Zustimmung.</p>
   <p><b>Abmeldungen:</b> Warst du angemeldet und meldest dich wieder ab, speichern wir zusätzlich den Zeitpunkt. Die Admins sehen in einer Liste, wer sich von welchem Termin wieder abgemeldet hat, um die Fahrten besser planen zu können (berechtigtes Interesse, Art. 6 Abs. 1 lit. f DSGVO). Meldest du dich wieder an, wird der Eintrag gelöscht. Du kannst dem widersprechen, wende dich dazu an den Verein.</p>
   <p><b>Wozu:</b> Organisation der Fahrten und Veranstaltungen des Vereins (Art. 6 Abs. 1 lit. b und f DSGVO, Mitgliedschaft und berechtigtes Interesse an der Busplanung) und auf Grundlage deiner Einwilligung (Art. 6 Abs. 1 lit. a DSGVO).</p>
   <p><b>Freischaltung:</b> Bei der Registrierung gleichen wir deine bestätigte E-Mail-Adresse mit der Mitgliederliste des Vereins (Vorname, Nachname, E-Mail) ab. Stimmt sie überein, wirst du automatisch freigeschaltet, sonst prüft ein Admin deine Registrierung. Die Liste sehen nur die Admins.</p>
@@ -533,11 +554,14 @@ document.addEventListener('click',evn=>{
   if(ds.book)return openBook(ds.book);
   if(ds.mode){bk.mode=ds.mode;return renderBook()}
   if(ds.fahrt){bk.fahrt=Number(ds.fahrt);return renderBook()}
-  if(ds.kid){bk.kids=Math.max(0,Math.min(8,bk.kids+Number(ds.kid)));return renderBook()}
+  if(ds.kid){bk.kids=Math.max(0,Math.min(bk.maxk,bk.kids+Number(ds.kid)));return renderBook()}
+  if(ds.addstop){$('fStops').insertAdjacentHTML('beforeend',stopRow({},null,0));return $('fStops').lastElementChild.querySelector('.xs-n').focus()}
+  if(ds.rmstop)return b.closest('.xstop').remove();
+  if(ds.kidprof){closeSheet();return go('profil')}
   if(ds.bksave)return saveBook();
   if(ds.bkclear)return act(async()=>{await rpc('withdraw',{eid:Number(bk.id)});closeSheet();await reload();toast('Antwort zurückgenommen')});
   if(ds.cancel){const e=ev(ds.cancel),x=sg(e.id,S.me);return openSheet(`<h2>${x?.s==='warte'?'Von der Warteliste nehmen?':'Vom Bus abmelden?'}</h2><p>${esc(e.title)}, ${dateLong(e)}. ${x?.s==='warte'?'Du verlierst deinen Platz auf der Warteliste.':'Dein Platz wird für andere frei.'}</p><div class="stack"><button class="btn big" data-really="${e.id}">Ja, abmelden</button><button class="btn sec" data-close>Nein, doch nicht</button></div>`,'Abmelden')}
-  if(ds.really)return act(async()=>{await rpc('withdraw',{eid:Number(ds.really)});closeSheet();await reload();done={kind:'frei',id:ds.really};go('done')});
+  if(ds.really)return act(async()=>{await rpc('withdraw',{eid:Number(ds.really)});done={kind:'frei',id:ds.really};closeSheet();await reload();go('done')});
   if(ds.accept)return act(async()=>{await rpc('accept_offer',{eid:Number(ds.accept)});await reload();done={kind:'accept',id:ds.accept};offerId=null;go('done')}).then(()=>{if(view==='offer')reload()});
   if(ds.decline)return act(async()=>{await rpc('decline_offer',{eid:Number(ds.decline)});await reload();done={kind:'decline',id:ds.decline};offerId=null;go('done')});
   if(ds.vt){vtab=ds.vt;if(ds.vt!=='neu')editing=null;return render()}
@@ -562,6 +586,7 @@ document.addEventListener('change',evn=>{
     let t;try{t=new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch(_){t=new TextDecoder('windows-1252').decode(buf)}
     t=t.replace(/^\uFEFF/,'');$('mlT').value=t;el.value='';
     const n=parseMemberList(t).rows.length;toast(n?n+' E-Mail-Adressen erkannt':'Keine E-Mail-Adressen in der Datei gefunden')});
+  if(el.id==='pK'&&el.value!=='')return act(async()=>{const {error}=await sb.from('profiles').update({kids_u16:Number(el.value)}).eq('id',S.me);if(error)throw error;await reload();toast('Gespeichert')});
   if(el.id==='nMail')return act(async()=>{const {error}=await sb.from('profiles').update({notify_email:el.checked}).eq('id',S.me);if(error)throw error;await reload();toast('Gespeichert')});
   if(el.id==='fD'&&el.value&&pd(el.value).getDay()===0)$('fK').checked=true;
 });
@@ -577,12 +602,17 @@ document.addEventListener('submit',evn=>{
     return act(async()=>{const {error}=await sb.auth.signInWithPassword({email:em,password:pw});if(error){$('lErr').textContent=errText(error);return}view='termine';await reload();scrollTo(0,0)})}
   if(f.id==='reg1Form'){const em=$('rE').value.trim().toLowerCase();authInfo=em;
     return act(async()=>{const {error}=await sb.auth.signInWithOtp({email:em,options:{shouldCreateUser:true,emailRedirectTo:APP_URL}});if(error)throw error;authMode='reg1sent';render();scrollTo(0,0)})}
-  if(f.id==='reg2Form')return act(async()=>{const {error}=await sb.auth.updateUser({password:$('rP').value});if(error&&!(error.code==='same_password'||/different from the old/i.test(error.message)))throw error;await rpc('complete_registration',{p_name:$('rN').value.trim(),p_grp:$('rG').value});authMode='regdone';await reload();scrollTo(0,0)});
+  if(f.id==='reg2Form')return act(async()=>{const {error}=await sb.auth.updateUser({password:$('rP').value});if(error&&!(error.code==='same_password'||/different from the old/i.test(error.message)))throw error;await rpc('complete_registration',{p_name:$('rN').value.trim(),p_grp:$('rG').value,p_kids:Number($('rK').value)});authMode='regdone';await reload();scrollTo(0,0)});
   if(f.id==='newpwForm')return act(async()=>{const {error}=await sb.auth.updateUser({password:$('nP').value});if(error)throw error;authMode=null;await reload();toast('Neues Passwort gespeichert')});
   if(f.id==='pwForm')return act(async()=>{const {error}=await sb.auth.updateUser({password:$('cP').value});if(error)throw error;$('cP').value='';toast('Passwort geändert')});
   if(f.id!=='evForm')return;
   const tm=v=>v.split(/[&|,]/).map(s=>s.trim().replace('.',':')).filter(Boolean).join('|');
   const e={title:$('fT').value.trim(),date:$('fD').value,time:$('fB').value||null,place:$('fP').value.trim(),seats:Number($('fS').value)||0,hin:tm($('fH').value),rueck:tm($('fR').value),haes:$('cHaes').checked,guggi:$('cGuggi').checked,bus:$('cBus').checked,maske:$('cMaske').checked,pflicht:$('cPfl').checked,kids:$('fK').checked,u18:$('fU').value,note:$('fN').value.trim()};
+  const old=editing?(ev(editing)?.stops||[]):[];
+  e.stops=[...document.querySelectorAll('#fStops .xstop')].map(r=>{const j=r.dataset.j,o=j==='neu'?null:old[Number(j)];
+    const name=(o?o.name:r.querySelector('.xs-n').value.trim()).slice(0,60),min=Math.min(180,Math.abs(Number(r.querySelector('.xs-m').value)||0))*Number(r.querySelector('.xs-d').value);
+    return name?{name,min,off:!!r.querySelector('.xs-off')?.checked}:null}).filter(Boolean);
+  if(e.stops.length>8)return toast('Höchstens 8 zusätzliche Haltestellen');
   if(!e.title||!e.date)return toast('Bitte Veranstaltung und Datum angeben');
   return act(async()=>{
     const q=editing?sb.from('events').update(e).eq('id',Number(editing)).select('id').single():sb.from('events').insert(e).select('id').single();

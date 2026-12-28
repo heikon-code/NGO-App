@@ -1,0 +1,119 @@
+import { anmelden, dialog, expect, inTagen, karte, reiter, test } from '../hilfe/app.mjs';
+
+const admin = echt => echt.konto('Heidi Admin', { role: 'verantwortlich', approver: true });
+
+test('Termin anlegen, ändern und löschen', async ({ page, echt }) => {
+  await anmelden(page, await admin(echt));
+  await reiter(page, 'Verwaltung').click();
+  await page.getByRole('button', { name: 'Neuer Termin' }).click();
+  await page.getByLabel('Veranstaltung').fill('Zunftabend <Test>');
+  await page.getByLabel('Datum').fill(inTagen(40));
+  await page.getByLabel('Beginn').fill('19:30');
+  await page.getByLabel('Bus Hinfahrt').fill('10.15 & 11:00');
+  await page.getByLabel('Bus Rückfahrt').fill('17:30 & 23:00');
+  await page.getByLabel('Plätze im Bus').fill('45');
+  await page.getByRole('button', { name: 'Termin anlegen' }).click();
+  await expect(page.getByRole('status')).toContainText('Termin angelegt');
+  expect((await echt.zeilen('select title, time, hin, rueck, seats, bus from public.events'))[0])
+    .toEqual({ title: 'Zunftabend <Test>', time: '19:30:00', hin: '10:15|11:00', rueck: '17:30|23:00', seats: 45, bus: true });
+
+  await page.getByRole('button', { name: /Zunftabend <Test>/ }).click();
+  await page.getByRole('button', { name: 'Plätze ändern' }).click();
+  await page.getByLabel('Plätze im Bus').fill('60');
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.locator('.tiles')).toContainText('0/60');
+
+  await page.getByRole('button', { name: 'Termin bearbeiten' }).click();
+  await page.getByRole('button', { name: 'Löschen', exact: true }).click();
+  await dialog(page).getByRole('button', { name: 'Ja, löschen' }).click();
+  await expect(page.getByRole('status')).toContainText('Termin gelöscht');
+  expect(await echt.wert('select count(*)::int from public.events')).toBe(0);
+});
+
+test('Busplan, Teilnehmer und Abmeldungen', async ({ page, echt }) => {
+  const heidi = await admin(echt), anna = await echt.konto('Anna Muster'), ben = await echt.konto('Ben Beispiel');
+  const eid = Number(await echt.termin({ title: 'Nachtumzug' }));
+  const annasApp = await echt.verbindung(anna), bensApp = await echt.verbindung(ben);
+  await annasApp.rpc('book', { eid, mode: 'bus', p_hin: 2, p_rueck: 1, p_kids: 2 });
+  await bensApp.rpc('book', { eid, mode: 'bus', p_hin: 0 });
+  await bensApp.rpc('book', { eid, mode: 'nicht', p_why: 'krank' });
+
+  await anmelden(page, heidi);
+  await karte(page, 'Nachtumzug').getByRole('button', { name: '1 Zusage · Details' }).click();
+  await expect(page.locator('.tiles')).toContainText('3/50');
+  await expect(page.getByRole('row', { name: /Sonne, Kirchzarten/ })).toContainText(/3$/);
+  await page.getByRole('button', { name: 'Teilnehmer' }).click();
+  await expect(page.getByRole('row', { name: /Anna Muster/ })).toContainText('+2 Kinder');
+  await page.getByRole('button', { name: 'Absagen (1)' }).click();
+  await expect(page.getByRole('row', { name: /Ben Beispiel/ })).toContainText('krank');
+  await expect(page.getByRole('row', { name: /Ben Beispiel/ })).toContainText('war angemeldet');
+
+  await page.getByRole('button', { name: 'Zurück zur Verwaltung' }).click();
+  await page.getByRole('button', { name: 'Abmeldungen' }).click();
+  await expect(page.getByRole('heading', { name: 'Abmeldungen (1)' })).toBeVisible();
+});
+
+test('normale Verantwortliche sehen die Abmeldeliste nicht', async ({ page, echt }) => {
+  await admin(echt);
+  await anmelden(page, await echt.konto('Vera Verantwortlich', { role: 'verantwortlich' }));
+  await reiter(page, 'Verwaltung').click();
+  await expect(page.getByRole('button', { name: 'Neuer Termin' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Abmeldungen' })).toHaveCount(0);
+});
+
+test('Mitgliederliste aus Excel einfügen und als CSV hochladen', async ({ page, echt }) => {
+  await anmelden(page, await admin(echt));
+  await reiter(page, 'Verwaltung').click();
+  await page.getByRole('button', { name: /^Mitglieder/ }).click();
+  await page.getByLabel(/In Excel die Spalten/).fill('Vorname\tNachname\tE-Mail\nMax\tMuster\tMax@Beispiel.test\nEva\tOhne\teva@@beispiel');
+  await page.getByRole('button', { name: 'Liste ersetzen' }).click();
+  await expect(dialog(page)).toContainText('1 Adressen übernommen, insgesamt 1');
+  await expect(dialog(page)).toContainText('Nicht erkannt (1)');
+  await dialog(page).getByRole('button', { name: 'Fertig' }).click();
+
+  // Deutsches Excel: Semikolon und Windows-Zeichensatz
+  await page.locator('#mlF').setInputFiles({ name: 'liste.csv', mimeType: 'text/csv', buffer: Buffer.from('Jörg;Müller;joerg@beispiel.test\r\n', 'latin1') });
+  await expect(page.getByLabel(/In Excel die Spalten/)).toHaveValue(/Jörg;Müller/);
+  await page.getByRole('button', { name: 'Hinzufügen' }).click();
+  await expect(dialog(page)).toContainText('insgesamt 2');
+  expect(await echt.zeilen('select email, first_name, last_name from public.member_list order by 1')).toEqual([
+    { email: 'joerg@beispiel.test', first_name: 'Jörg', last_name: 'Müller' },
+    { email: 'max@beispiel.test', first_name: 'Max', last_name: 'Muster' }]);
+
+  await dialog(page).getByRole('button', { name: 'Fertig' }).click();
+  await page.getByRole('button', { name: 'Liste löschen' }).click();
+  await dialog(page).getByRole('button', { name: 'Ja, löschen' }).click();
+  await expect(page.getByRole('status')).toContainText('Mitgliederliste gelöscht');
+  expect(await echt.wert('select count(*)::int from public.member_list')).toBe(0);
+});
+
+test('zusätzliche Haltestelle anlegen und buchen', async ({ page, echt }) => {
+  await anmelden(page, await admin(echt));
+  await reiter(page, 'Verwaltung').click();
+  await page.getByRole('button', { name: 'Neuer Termin' }).click();
+  await page.getByLabel('Veranstaltung').fill('Umzug Stegen');
+  await page.getByLabel('Datum').fill(inTagen(40));
+  await page.getByLabel('Bus Hinfahrt').fill('10:00');
+  await page.getByLabel('Bus Rückfahrt').fill('18:00');
+  await page.getByRole('button', { name: '+ Haltestelle hinzufügen' }).click();
+  await page.getByLabel('Name der Haltestelle').fill('Parkplatz Stegen');
+  await page.getByLabel('Minuten').fill('20');
+  await page.getByRole('button', { name: 'Termin anlegen' }).click();
+  await expect(page.getByRole('status')).toContainText('Termin angelegt');
+  expect(await echt.wert(`select stops from public.events where title = 'Umzug Stegen'`)).toEqual([{ name: 'Parkplatz Stegen', min: -20, off: false }]);
+
+  await reiter(page, 'Termine').click();
+  await karte(page, 'Umzug Stegen').getByRole('button', { name: 'Anmelden' }).click();
+  await expect(dialog(page)).toContainText('09.40');
+  await dialog(page).getByText('Parkplatz Stegen').first().click();
+  await dialog(page).getByLabel(/Rückfahrt: Ausstieg/).selectOption({ label: '5 · Parkplatz Stegen' });
+  await dialog(page).getByRole('button', { name: /verbindlich buchen/ }).click();
+  await expect(page.locator('#app')).toContainText('Parkplatz Stegen');
+
+  await page.getByRole('button', { name: 'Zurück zu den Terminen' }).click();
+  await reiter(page, 'Verwaltung').click();
+  await page.getByRole('button', { name: /Umzug Stegen/ }).click();
+  await expect(page.locator('#app')).toContainText('4 · Parkplatz Stegen');
+  await page.getByRole('button', { name: 'Termin bearbeiten' }).click();
+  await expect(page.getByLabel('Ausblenden')).toBeDisabled();
+});
