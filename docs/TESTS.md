@@ -30,7 +30,7 @@ GitHub schaltet zeitgesteuerte Läufe in öffentlichen Repositories ab, wenn sic
 
 ## Auf dem eigenen Rechner
 
-Nötig sind Docker, Node 22 und Python 3.
+Nötig sind Docker und Node 22.
 
 ```
 cd tests

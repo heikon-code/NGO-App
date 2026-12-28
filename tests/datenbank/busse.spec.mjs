@@ -138,9 +138,10 @@ test.describe('Abmeldeliste', () => {
   });
 
   test('vergangene Termine und Saison-Aufräumen erzeugen keine Einträge', async ({ db }) => {
-    const admin = await db.admin(), anna = await db.mitglied('Anna'), alt = await db.termin({ date: inTagen(-10) }), neu = await db.termin();
+    const admin = await db.admin(), anna = await db.mitglied('Anna'), alt = await db.termin(), neu = await db.termin();
     await db.bus(anna, alt);
     await db.bus(anna, neu);
+    await db.c.query('update public.events set date = $2 where id = $1', [alt, inTagen(-10)]);
     expect(await db.rpc(admin, 'clear_season', { before: inTagen(-2) })).toBe(1);
     expect(await eintraege(db, alt)).toBe(0);
     expect(await db.anmeldung(neu, anna)).toBeTruthy();

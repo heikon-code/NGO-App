@@ -26,7 +26,7 @@ export default defineConfig({
     { name: 'handy', testDir: 'app', testMatch: 'buchen.spec.mjs', dependencies: ['einspielen'], use: { ...devices['Pixel 7'] } },
   ],
   webServer: {
-    command: 'python3 -m http.server 4173 --bind 127.0.0.1 --directory ..',
+    command: 'node hilfe/server.mjs',
     url: APP,
     reuseExistingServer: !process.env.CI,
     stdout: 'ignore',

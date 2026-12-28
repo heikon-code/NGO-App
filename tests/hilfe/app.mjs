@@ -14,6 +14,8 @@ export const test = dbTest.extend({
       contentType: 'text/javascript',
       body: lies('js/config.js') + `\nObject.assign(window.APP_CONFIG, ${JSON.stringify({ supabaseUrl: s.API_URL, supabaseKey: s.PUBLISHABLE_KEY })});`,
     }));
+    // Verstöße gegen die Schutzregeln der Seite zählen als Fehler
+    page.on('console', m => { if (/Content Security Policy/.test(m.text())) fehler.push(m.text()); });
     page.on('pageerror', e => fehler.push(String(e)));
     await use(page);
     expect(fremd, 'Die App darf keine fremden Server ansprechen').toEqual([]);
