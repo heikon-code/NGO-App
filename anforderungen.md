@@ -5,14 +5,14 @@
 - Mitglieder melden sich an (Login per Passwort oder E-Mail-Link) und sehen jede Veranstaltung als eigenen Kasten: Datum, Beginn, Ort, Häs/Guggis, Maske, U18, Pflicht, Abfahrt, Rückfahrt, freie Plätze.
 - Termine kommen aus dem Veranstaltungskalender Fasnacht 2027.
 - Busanmeldung per Button, mit Einstieg (Haltestellen 1–3), Ausstieg (Haltestellen 1–4) und bei zwei Fahrten die Wahl der Fahrt.
-- Nach jeder Anmeldung und Abmeldung kommt eine klare Bestätigung.
+- Nach jeder Anmeldung und Abmeldung kommt eine klare Bestätigung in der App (keine E-Mail).
 - Anmeldung ohne Bus ("Ich komme ohne Bus" oder "Ich komme nicht") ist auch möglich.
 - Die Busplätze legt der Admin pro Veranstaltung fest.
 - Kinder können mit angemeldet werden, jedes Kind zählt als eigener Platz.
 - Warteliste: Ist der Bus voll (oder warten schon andere), kommt man auf die Warteliste. Wer am längsten wartet, steht oben, mit Datum und Uhrzeit. Es rückt niemand automatisch nach: Wird ein Platz frei und jemand wartet, bekommen die Admins eine E-Mail und teilen den Platz in der App zu. Das ist sofort eine feste Buchung, das Mitglied bekommt eine E-Mail.
 - Weiteres Kind bei vollem Bus: Die bestehende Buchung bleibt fest, nur das zusätzliche Kind kommt ans Ende der Warteliste. „Meine Fahrten“ zeigt bestätigte Plätze und wartende Kinder getrennt, Termine, bei denen man nur auf der Warteliste steht, sind ausgegraut.
 - Admins können bei jedem Termin jedes Mitglied direkt ändern (Kinder, Haltestellen, Warteliste, fährt privat, abmelden) und Personen ohne App-Konto mit Namen eintragen. Diese zählen im Bus mit, bekommen keine E-Mails und werden mit dem Saisonende gelöscht.
-- Benachrichtigung über einen freien Platz per E-Mail und Handy-Mitteilung.
+- E-Mails an Mitglieder rund um Termine nur beim Nachrücken von der Warteliste (auch für ein wartendes Kind). Keine E-Mail bei Buchung, Warteliste, Absage oder Änderung durch Admins. Weiterhin per E-Mail: Bestätigungslink, Passwort vergessen, Registrierung und Freischaltung, Hinweis an Admins bei freiem Platz.
 - Verantwortliche sehen Teilnehmerlisten, Busplanung pro Haltestelle, Warteliste, Absagen und offene Antworten. Sie können Termine anlegen, bearbeiten und löschen. Mitglieder entfernen und Rollen vergeben können nur Admins, also wer auch Registrierungen freischaltet.
 
 ## Datenschutz (DSGVO)
@@ -60,4 +60,4 @@
 ## Zusätzliche Haltestellen pro Termin (ergänzt 28.12.)
 - Beim Anlegen oder Bearbeiten eines Termins können Verantwortliche zusätzliche Haltestellen ergänzen (Name und Abfahrt in Minuten vor oder nach der Abfahrtszeit). Sie gelten für Hin- und Rückfahrt dieses Termins.
 - Die festen Haltestellen bleiben wie bisher. Zusätzliche Haltestellen werden nie gelöscht, nur ausgeblendet. Ausblenden geht erst, wenn niemand mehr dort gebucht ist (prüft auch die Datenbank).
-- Buslisten, kopierte Listen, Bestätigungsseite und Bestätigungs-E-Mail zeigen die Namen der Haltestellen.
+- Buslisten, kopierte Listen, Bestätigungsseite und Nachrück-E-Mail zeigen die Namen der Haltestellen.

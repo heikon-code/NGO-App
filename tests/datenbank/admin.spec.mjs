@@ -36,7 +36,7 @@ test('Gäste: Namen sehen nur Verantwortliche, ändern nur Admins, keine E-Mails
   expect(await gast(db, eid)).toEqual([]);
 });
 
-test('Admin meldet ein Mitglied ab: steht nicht in der Abmeldeliste, Mitglied bekommt E-Mail', async ({ db }) => {
+test('Admin meldet ein Mitglied ab: steht nicht in der Abmeldeliste, keine E-Mail', async ({ db }) => {
   const admin = await db.admin(), anna = await db.mitglied('Anna'), eid = await db.termin();
   await db.c.query(`select vault.create_secret('test-schluessel', 'brevo_api_key')`);
   await db.c.query(`update public.settings set value = 'absender@beispiel.test' where key = 'sender_email'`);
@@ -44,6 +44,5 @@ test('Admin meldet ein Mitglied ab: steht nicht in der Abmeldeliste, Mitglied be
   await db.rpc(admin, 'admin_set_signup', { eid, uid: anna, mode: 'nicht' });
   expect((await db.anmeldung(eid, anna)).status).toBe('ab');
   expect(await db.wert('select count(*)::int from public.cancellations where event_id = $1', [eid])).toBe(0);
-  const betreff = await db.wert(`select convert_from(body, 'utf8')::jsonb->>'subject' from net.http_request_queue order by id desc limit 1`);
-  expect(betreff).toContain('Deine Anmeldung wurde geändert');
+  expect(await db.wert('select count(*)::int from net.http_request_queue')).toBe(0);
 });

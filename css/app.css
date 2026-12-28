@@ -136,7 +136,7 @@ textarea.inp{height:auto;padding:10px 12px;font-size:14px;resize:vertical;white-
 .demo{font-size:12.5px;color:var(--mute);margin:12px 0 0}
 
 /* Verwaltung */
-.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:14px}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:14px}
 .tiles>div{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 4px;text-align:center}
 .tiles b{display:block;font:700 26px/1 "Barlow Condensed",sans-serif}
 .tiles span{font-size:11.5px;color:var(--mute)}

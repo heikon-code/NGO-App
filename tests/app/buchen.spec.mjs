@@ -77,7 +77,7 @@ test('voller Bus: Warteliste, Admin teilt den frei gewordenen Platz zu', async (
   await expect(page.locator('#app')).toContainText('1. Anna Muster seit');
   await page.getByRole('button', { name: 'Zuteilen' }).click();
   await dialog(page).getByRole('button', { name: 'Speichern' }).click();
-  await expect(page.getByRole('status')).toContainText('Anna Muster: gespeichert');
+  await expect(page.getByRole('status')).toContainText('Anna Muster: Platz zugeteilt, E-Mail ist unterwegs');
   expect(await echt.anmeldung(eid, anna.id)).toMatchObject({ status: 'an', hin: 0 });
 });
 
