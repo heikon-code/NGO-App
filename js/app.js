@@ -18,7 +18,7 @@ const APP_URL=location.origin+location.pathname.replace(/index\.html$/,'');
 const sb=(CFG.supabaseUrl&&CFG.supabaseKey&&window.supabase)?window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'implicit'}}):null;
 
 let S={members:[],events:[],signups:{},pending:[],stats:{},me:null,profile:null,mlist:null};
-let session=null,booted=false,authMode=null,authInfo='',loadErr='',busy=false;
+let down=null,session=null,booted=false,authMode=null,authInfo='',loadErr='',busy=false;
 const save=()=>{};
 const mapEvent=r=>({id:String(r.id),date:r.date,time:(r.time||'').slice(0,5),title:r.title,place:r.place,haes:r.haes,guggi:r.guggi,bus:r.bus,hin:r.hin||'',rueck:r.rueck||'',seats:r.seats,maske:r.maske,u18:r.u18||'',pflicht:r.pflicht,kids:r.kids,note:r.note||''});
 const mapSignup=r=>({s:r.status,kids:r.kids,hin:r.hin==null?'':String(r.hin),rueck:r.rueck==null?'':String(r.rueck),fahrt:r.fahrt||0,why:r.why||'',ts:Date.parse(r.created_at),offerAt:r.offer_at?Date.parse(r.offer_at):null});
@@ -32,7 +32,7 @@ function errText(e){const m=String(e?.message||e||'');for(const k in ERR)if(m.in
   if(/Failed to fetch|NetworkError|network/i.test(m))return 'Keine Verbindung. Bitte prüfe dein Internet.';
   return 'Das hat nicht geklappt. Bitte versuch es noch einmal.'}
 async function rpc(n,a){const {data,error}=await sb.rpc(n,a);if(error)throw error;return data}
-async function act(fn){if(busy)return undefined;busy=true;document.body.classList.add('busy');try{return await fn()}catch(e){console.error(e);toast(errText(e));return undefined}finally{busy=false;document.body.classList.remove('busy')}}
+async function act(fn){if(busy)return undefined;busy=true;document.body.classList.add('busy');try{return await fn()}catch(e){console.error(e);const d=e?.code||e?.status&&e.status<500&&e.status!==0?null:await checkDown();if(d&&d!=='offline'){down=d;closeSheet();render()}else toast(errText(e));return undefined}finally{busy=false;document.body.classList.remove('busy')}}
 // Supabase liefert höchstens 1000 Zeilen pro Abfrage, deshalb seitenweise laden
 async function fetchAll(mk){const out=[];for(let i=0;;i+=1000){const r=await mk().range(i,i+999);if(r.error)return r;out.push(...r.data);if(r.data.length<1000)return {data:out}}}
 async function loadAll(){
@@ -61,7 +61,18 @@ async function loadAll(){
   S.pending=all.filter(m=>m.status==='offen'&&m.name);
   S.me=uid;
 }
-async function reload(){try{await loadAll();loadErr=''}catch(e){console.error(e);loadErr=errText(e)}render()}
+// Ist der Server pausiert (Gratis-Tarif nach 7 Tagen ohne Zugriffe) oder gestört? Nicht verwechseln mit fehlendem Internet beim Mitglied
+async function checkDown(){
+  if(!sb)return null;
+  if(navigator.onLine===false)return 'offline';
+  try{const r=await fetch(CFG.supabaseUrl.replace(/\/$/,'')+'/auth/v1/health',{headers:{apikey:CFG.supabaseKey},cache:'no-store'});
+    return r.status===540?'pause':r.ok?null:'stoerung'}
+  catch(_){try{await fetch('manifest.webmanifest',{cache:'no-store'});return 'stoerung'}catch(_){return 'offline'}}
+}
+async function reload(){try{await loadAll();loadErr='';down=null}catch(e){console.error(e);loadErr=errText(e);const d=await checkDown();down=d==='offline'?null:d}render()}
+function renderDown(){const m=new Date().getMonth()+1,off=m>=4&&m<=10;
+  return authShell(down==='pause'?`<h2 style="font-size:26px">Sommerpause</h2><p style="margin:6px 0 0">Außerhalb der Fasnachtssaison ruht die App. Zum Saisonstart ist sie mit allen Daten wieder da. Bei Fragen wende dich an den Vorstand.</p><button class="btn big" data-refresh="1" style="margin-top:16px">Neu laden</button>`
+  :`<h2 style="font-size:26px">Gerade nicht erreichbar</h2><p style="margin:6px 0 0">Die App erreicht ihren Server im Moment nicht. Das liegt nicht an deinem Handy. Bitte versuch es in ein paar Minuten noch einmal.${off?' Außerhalb der Fasnachtssaison macht die App auch Sommerpause.':''}</p><button class="btn big" data-refresh="1" style="margin-top:16px">Neu laden</button>`)}
 
 // Ansicht
 let view='termine',filter='alle',vtab='termine',adm=null,atab='bus',editing=null,done=null,offerId=null,msearch='',bk=null;
@@ -368,6 +379,7 @@ function renderMitglieder(){
 
 function render(){
   if(!booted){$('app').innerHTML=`<div class="login"><div class="hero"><img src="${LOGO}" alt="Narrengilde Oberried 1949 e.V."><h1 style="margin-top:20px">Fasnacht 2027</h1><p>Lädt …</p></div></div>`;$('nav').innerHTML='';return}
+  if(down){$('app').innerHTML=renderDown();$('nav').innerHTML='';return}
   const m=me();
   if(!m||authMode==='newpw'){$('app').innerHTML=renderLogin();$('nav').innerHTML='';return}
   const full=view==='done'||view==='offer';
@@ -563,6 +575,8 @@ async function boot(){
     if(event==='SIGNED_IN'&&booted)setTimeout(reload,0);
   });
   await reload();booted=true;render();
+  if(!session&&!down)checkDown().then(d=>{if(d&&d!=='offline'){down=d;render()}});
+  setInterval(()=>{if(down&&document.visibilityState==='visible')reload()},60000);
   if(location.hash&&/access_token|error/.test(location.hash)){
     if(/error_description/.test(location.hash))toast('Der Link ist abgelaufen oder wurde schon benutzt. Bitte fordere einen neuen an.');
     history.replaceState(null,'',location.pathname+location.search)}
