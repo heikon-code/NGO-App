@@ -1,0 +1,18 @@
+{
+  "name": "vereins-app-tests",
+  "private": true,
+  "description": "Automatische Tests der Vereins-App. Die App selbst braucht kein npm.",
+  "scripts": {
+    "db:start": "supabase start",
+    "db:stop": "supabase stop --no-backup",
+    "test": "playwright test",
+    "test:db": "playwright test --project=einspielen --project=datenbank",
+    "test:app": "playwright test --project=app --project=handy"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@supabase/supabase-js": "2.120.0",
+    "pg": "8.23.1",
+    "supabase": "3.8.0"
+  }
+}
