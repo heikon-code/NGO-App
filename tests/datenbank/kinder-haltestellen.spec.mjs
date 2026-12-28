@@ -40,8 +40,11 @@ test('Haltestellen: zusätzliche Haltestelle für Hin- und Rückfahrt buchbar, E
   await expect(db.bus(anna, eid, { p_rueck: 5 })).rejects.toThrow('haltestelle_unbekannt');
   await db.c.query(`select vault.create_secret('test-schluessel', 'brevo_api_key')`);
   await db.c.query(`update public.settings set value = 'absender@beispiel.test' where key = 'sender_email'`);
-  const ben = await db.mitglied('Ben');
+  const admin = await db.admin(), ben = await db.mitglied('Ben');
+  await db.c.query('update public.events set seats = 1 where id = $1', [eid]);
   await db.bus(ben, eid, { p_hin: 3, p_rueck: null });
+  await db.c.query('update public.events set seats = 2 where id = $1', [eid]);
+  await db.rpc(admin, 'admin_set_signup', { eid, uid: ben, mode: 'bus', p_hin: 3, p_rueck: null });
   const html = await db.wert(`select convert_from(body, 'utf8')::jsonb->>'htmlContent' from net.http_request_queue order by id desc limit 1`);
   expect(html).toContain('Einstieg: Parkplatz Stegen');
   expect(html).toContain('Ohne Rückfahrt');

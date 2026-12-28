@@ -266,8 +266,8 @@ function renderMeine(){
 function renderProfil(){const m=me();
   return `${header()}<div class="pad"><div class="card" style="display:flex;gap:14px;align-items:center"><div class="avatar" style="width:60px;height:60px;font-size:20px;display:grid;place-items:center">${esc(initials(m.name))}</div>
   <div style="flex:1"><h2>${esc(m.name)}</h2><div class="small muted">${esc(m.email)}</div><div class="tags"><span class="tag">${GROUPS[m.group]}</span>${m.role==='verantwortlich'?'<span class="tag warn">Verantwortlich</span>':''}${m.approver?'<span class="tag warn">Admin</span>':''}</div></div></div>
-  <div class="card"><h2>Benachrichtigungen</h2><p class="small" style="margin:6px 0 0">Du bekommst eine E-Mail bei jeder Buchung und wenn dir der Verein einen Busplatz zuteilt oder deine Anmeldung ändert. Handy-Mitteilungen folgen in einer späteren Version.</p>
-  <label class="chk" style="margin-top:8px"><input type="checkbox" id="nMail" ${S.profile?.notify_email!==false?'checked':''}> E-Mails zu meinen Busplätzen</label></div>
+  <div class="card"><h2>Benachrichtigungen</h2><p class="small" style="margin:6px 0 0">Du bekommst eine E-Mail, wenn du oder dein Kind von der Warteliste nachrückt. Für Buchungen und Absagen gibt es keine E-Mail, du siehst alles unter „Meine Fahrten“. Handy-Mitteilungen folgen in einer späteren Version.</p>
+  <label class="chk" style="margin-top:8px"><input type="checkbox" id="nMail" ${S.profile?.notify_email!==false?'checked':''}> E-Mail beim Nachrücken von der Warteliste</label></div>
   <div class="card"><h2>Kinder</h2><p class="small" style="margin:6px 0 0">So viele Kinder unter 16 kannst du bei Terminen mit anmelden. Gespeichert wird nur die Anzahl.</p>
   <label class="l" for="pK">Eigene Kinder unter 16</label><select class="inp" id="pK">${S.profile?.kids_u16==null?'<option value="" selected>Bitte auswählen</option>':''}${[0,1,2,3,4,5,6,7,8].map(n=>`<option value="${n}" ${S.profile?.kids_u16===n?'selected':''}>${n===0?'Keine':n}</option>`).join('')}</select></div>
   <div class="card"><h2>Passwort</h2><form id="pwForm"><input type="email" name="username" autocomplete="username" value="${esc(m.email)}" hidden>
@@ -284,7 +284,7 @@ function renderDone(){
   const evHead=`<div class="small muted" style="font-weight:600">${dateLong(e).toUpperCase()}</div><h2 style="font-size:25px">${esc(e.title)}</h2><div class="small muted">${esc(e.place)} · ${e.time?uhr(e.time):'Beginn offen'}</div>`;
   if(k==='bus'||k==='accept'||k==='change'){
     const f=x.fahrt||0,i=Number(x.hin);
-    top=[k==='change'?'Änderung gespeichert':'Du bist dabei!',k==='accept'?'Du hast den freien Platz angenommen. Eine Bestätigung kommt auch per E-Mail.':'Dein Platz im Bus ist gesichert. Eine Bestätigung kommt auch per E-Mail.'];
+    top=[k==='change'?'Änderung gespeichert':'Du bist dabei!','Dein Platz im Bus ist gesichert. Du findest die Buchung unter „Meine Fahrten“.'];
     body=`<div class="card">${evHead}<dl class="facts2"><dt>Abfahrt</dt><dd><b>${uhr(stopTime(e,f,i))}</b> · Haltestelle ${i+1}<br>${esc(hinName(e,i))}</dd>
       <dt>Rückfahrt</dt><dd>${x.rueck!==''?`<b>${uhr(r[f]||r[0])}</b> · bis Haltestelle ${Number(x.rueck)+1}<br>${esc(rueckName(e,x.rueck))}`:'Ich fahre nicht mit zurück'}</dd>
       <dt>Plätze</dt><dd><b>${1+(x.kids||0)}</b> · ${x.kids?'du und '+plural(x.kids,'Kind','Kinder'):'nur du'}</dd></dl></div>
@@ -634,7 +634,8 @@ document.addEventListener('click',evn=>{
     const mode=am.mode;closeSheet();await reload();toast(mode==='nicht'?n+' ausgetragen':n+': gespeichert')});
   if(ds.amsave)return act(async()=>{const e=ev(am.eid),n=S.members.find(m=>m.id===am.uid)?.name||'';
     await rpc('admin_set_signup',{eid:Number(am.eid),uid:am.uid,mode:am.mode,p_kids:e.kids?am.kids:0,p_hin:am.mode==='ohne'||am.mode==='nicht'?null:am.hin,p_rueck:am.mode==='ohne'||am.mode==='nicht'||am.rueck===''?null:am.rueck,p_fahrt:am.fahrt||0});
-    closeSheet();await reload();toast(n+': gespeichert, E-Mail ist unterwegs')});
+    const x=sg(am.eid,am.uid),nach=am.mode==='bus'&&x&&(x.s==='warte'||(x.s==='an'&&x.extra>0));
+    closeSheet();await reload();toast(n+(nach?': Platz zugeteilt, E-Mail ist unterwegs':': gespeichert'))});
   if(ds.dropx)return act(async()=>{await rpc('drop_extra',{eid:Number(ds.dropx)});await reload();offerId=null;done=null;go('termine');toast('Platz für weitere Kinder freigegeben, deine Buchung bleibt')});
   if(ds.vt){vtab=ds.vt;if(ds.vt!=='neu')editing=null;return render()}
   if(ds.adm){adm=ds.adm;atab='bus';return go('verw')}

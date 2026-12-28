@@ -22,17 +22,12 @@ test('nur Fahrten, die es gibt', async ({ db }) => {
   expect(await db.bus(anna, offen)).toBe('bus');
 });
 
-test('höchstens 20 Buchungs-E-Mails pro Mitglied und Tag, Buchen geht weiter', async ({ db }) => {
+test('oft hintereinander buchen löst keine E-Mails aus', async ({ db }) => {
   await db.c.query(`select vault.create_secret('test-schluessel', 'brevo_api_key')`);
   await db.c.query(`update public.settings set value = 'absender@beispiel.test' where key = 'sender_email'`);
-  const anna = await db.mitglied('Anna'), ben = await db.mitglied('Ben'), eid = await db.termin();
+  const anna = await db.mitglied('Anna'), eid = await db.termin();
   for (let i = 0; i < 25; i++) await db.bus(anna, eid);
-  await db.bus(ben, eid);
-  const mails = () => db.wert('select count(*)::int from net.http_request_queue');
-  expect(await mails()).toBe(21);
-  await db.c.query('update public.mail_counts set day = day - 1');  // ein Tag später
-  await db.bus(anna, eid);
-  expect(await mails()).toBe(22);
+  expect(await db.wert('select count(*)::int from net.http_request_queue')).toBe(0);
 });
 
 test('wer entfernt wird, steht auch nicht mehr auf der Mitgliederliste', async ({ db }) => {

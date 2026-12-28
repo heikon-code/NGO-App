@@ -293,37 +293,8 @@ end;
 $$;
 
 -- Bestätigung per E-Mail nach einer Busbuchung
-create or replace function public.mail_booking(eid bigint, uid uuid, kind text) returns void
-language plpgsql security definer set search_path = '' as $$
-declare
-  e public.events%rowtype;
-  s public.signups%rowtype;
-  p public.profiles%rowtype;
-  h text;
-begin
-  select * into e from public.events where id = eid;
-  select * into s from public.signups where event_id = eid and user_id = uid;
-  select * into p from public.profiles where id = uid;
-  if not found or not p.notify_email then return; end if;
-  if not public.mail_ok('buchung:' || uid, 20) then return; end if;  -- höchstens 20 Buchungs-E-Mails pro Mitglied und Tag
-  h := public.html_esc(e.title) || ', ' || to_char(e.date, 'DD.MM.YYYY');
-  if kind = 'warte_kind' then
-    perform public.send_mail(p.email, 'Warteliste für weiteres Kind: ' || e.title,
-      '<h2>Dein Busplatz bleibt gebucht</h2><p><b>' || h || '</b>: Für ' || case when s.extra = 1 then 'dein weiteres Kind' else 'deine ' || s.extra || ' weiteren Kinder' end
-      || ' ist gerade kein Platz frei. Wir haben ' || case when s.extra = 1 then 'es' else 'sie' end || ' auf die Warteliste gesetzt. Freie Plätze teilt der Verein zu, du bekommst dann eine E-Mail. Deine Buchung bleibt in jedem Fall bestehen.</p>');
-  elsif kind = 'warte' then
-    perform public.send_mail(p.email, 'Warteliste: ' || e.title,
-      '<h2>Du stehst auf der Warteliste</h2><p>Für den Bus zu <b>' || h || '</b> stehst du auf der Warteliste. Freie Plätze teilt der Verein zu, du bekommst dann eine E-Mail.</p>');
-  else
-    perform public.send_mail(p.email, 'Busplatz gebucht: ' || e.title,
-      '<h2>Dein Platz im Bus ist gesichert</h2><p><b>' || h || '</b><br>Einstieg: ' || public.html_esc(coalesce(public.stop_name(e.stops, 'hin', s.hin), 'Haltestelle ' || (s.hin + 1)))
-      || case when s.rueck is null then '<br>Ohne Rückfahrt'
-         else '<br>Rückfahrt bis ' || public.html_esc(coalesce(public.stop_name(e.stops, 'rueck', s.rueck), 'Haltestelle ' || (s.rueck + 1))) end
-      || case when s.kids > 0 then '<br>Mit ' || s.kids || case when s.kids = 1 then ' Kind' else ' Kindern' end else '' end
-      || '</p><p>Kannst du doch nicht? Bitte melde dich in der App ab, dann rückt jemand von der Warteliste nach.</p>');
-  end if;
-end;
-$$;
+-- Keine E-Mails mehr bei Buchung oder Warteliste, nur beim Nachrücken (siehe admin_set_signup)
+drop function if exists public.mail_booking(bigint, uuid, text);
 
 -- Zu- oder Absage speichern. mode: 'bus' | 'ohne' | 'nicht'
 -- Rückgabe: 'bus' | 'change' | 'warte' | 'warte_kind' | 'ohne' | 'ab'
@@ -424,7 +395,6 @@ begin
 
   perform public.promote(eid);
   if result in ('bus','change','warte','warte_kind') then
-    perform public.mail_booking(eid, uid, result);
   end if;
   return result;
 end;
@@ -568,7 +538,9 @@ begin
         rueck = excluded.rueck, fahrt = excluded.fahrt, why = '', offer_at = null,
         extra = 0, extra_at = null, extra_offer_at = null, updated_at = now();
     txt := 'Du hast einen Platz im Bus' || case when k > 0 then ' mit ' || k || case when k = 1 then ' Kind' else ' Kindern' end else '' end
-      || '. Einstieg: ' || public.html_esc(coalesce(public.stop_name(e.stops, 'hin', h), 'Haltestelle ' || (h + 1))) || '.';
+      || '. Einstieg: ' || public.html_esc(coalesce(public.stop_name(e.stops, 'hin', h), 'Haltestelle ' || (h + 1))) || '. '
+      || case when p_rueck is null then 'Ohne Rückfahrt.'
+         else 'Ausstieg: ' || public.html_esc(coalesce(public.stop_name(e.stops, 'rueck', p_rueck), 'Haltestelle ' || (p_rueck + 1))) || '.' end;
   elsif mode = 'ohne' then
     insert into public.signups (event_id, user_id, status, kids)
       values (eid, uid, 'an', k)
@@ -583,7 +555,7 @@ begin
         extra = 0, extra_at = null, extra_offer_at = null, updated_at = now(),
         created_at = case when public.signups.status = 'warte' then public.signups.created_at else now() end;
     txt := 'Du stehst auf der Warteliste für den Bus' || case when k > 0 then ' (mit ' || k || case when k = 1 then ' Kind)' else ' Kindern)' end else '' end
-      || '. Wird ein Platz frei, bekommst du eine E-Mail.';
+      || '.';
   elsif mode = 'nicht' then
     insert into public.signups (event_id, user_id, status, kids, hin, rueck, fahrt, why)
       values (eid, uid, 'ab', 0, null, null, 0, 'vom Admin abgemeldet')
@@ -595,10 +567,12 @@ begin
   else
     raise exception 'unbekannter_modus';
   end if;
-  if p.notify_email then
-    perform public.send_mail(p.email, 'Deine Anmeldung wurde geändert: ' || e.title,
-      '<h2>Deine Anmeldung wurde geändert</h2><p><b>' || public.html_esc(e.title) || ', ' || to_char(e.date, 'DD.MM.YYYY') || '</b></p><p>'
-      || txt || '</p><p>Die Änderung hat ein Admin des Vereins vorgenommen. Bei Fragen melde dich beim Verein.</p>');
+  -- E-Mail nur beim Nachrücken von der Warteliste (Mitglied oder wartendes Kind bekommt einen Platz)
+  if mode = 'bus' and p.notify_email and old.event_id is not null
+     and (old.status = 'warte' or (old.status = 'an' and coalesce(old.extra, 0) > 0)) then
+    perform public.send_mail(p.email, 'Du hast einen Busplatz: ' || e.title,
+      '<h2>Du bist von der Warteliste nachgerückt</h2><p><b>' || public.html_esc(e.title) || ', ' || to_char(e.date, 'DD.MM.YYYY') || '</b></p><p>'
+      || txt || '</p><p>Der Platz ist fest gebucht. Kannst du doch nicht, sag bitte in der App ab.</p>');
   end if;
   return mode;
 end;
@@ -954,7 +928,6 @@ revoke execute on function public.mail_ok(text, int) from authenticated;
 revoke execute on function public.fahrt_ok(text, int) from authenticated;
 revoke execute on function public.promote(bigint, uuid) from authenticated;
 revoke execute on function public.seats_used(bigint, uuid) from authenticated;
-revoke execute on function public.mail_booking(bigint, uuid, text) from authenticated;
 
 -- ------------------------------------------------------------
 -- Frühere automatische Angebote abschaffen (Plätze teilt jetzt der Admin zu)
