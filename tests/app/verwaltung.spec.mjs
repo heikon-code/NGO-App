@@ -143,3 +143,27 @@ test('Admin trägt eine Person ohne Konto ein und ändert ein Mitglied direkt in
   await expect(page.getByRole('status')).toContainText('Anna Muster: gespeichert');
   expect(await echt.anmeldung(eid, anna.id)).toMatchObject({ status: 'an', hin: null });
 });
+
+test('helles Datumsfeld nur bei eigenen Veranstaltungen im Ort, Pflicht allein reicht nicht', async ({ page, echt }) => {
+  const anna = await echt.konto('Anna Muster');
+  await echt.termin({ title: 'Heimumzug', place: 'Oberried, Dorfplatz', pflicht: false });
+  await echt.termin({ title: 'Auswärtsumzug', place: 'Kirchzarten', pflicht: true });
+  await anmelden(page, anna);
+  await expect(karte(page, 'Heimumzug').locator('.date')).toHaveClass(/\bown\b/);
+  await expect(karte(page, 'Auswärtsumzug').locator('.date')).not.toHaveClass(/\bown\b/);
+});
+
+test('Filter „Für Hästräger“ und „Für Guggis“ stehen allen zur Verfügung', async ({ page, echt }) => {
+  const anna = await echt.konto('Anna Muster');
+  await echt.termin({ title: 'Hästreffen', place: 'Kirchzarten', haes: true, guggi: false });
+  await echt.termin({ title: 'Guggitreffen', place: 'Stegen', haes: false, guggi: true });
+  await echt.termin({ title: 'Dorffest', place: 'Oberried, Dorfplatz', haes: false, guggi: false });
+  await anmelden(page, anna);
+  await page.getByRole('button', { name: 'Für Guggis' }).click();
+  await expect(karte(page, 'Guggitreffen')).toBeVisible();
+  await expect(karte(page, 'Dorffest')).toBeVisible();
+  await expect(karte(page, 'Hästreffen')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Für Hästräger' }).click();
+  await expect(karte(page, 'Hästreffen')).toBeVisible();
+  await expect(karte(page, 'Guggitreffen')).toHaveCount(0);
+});

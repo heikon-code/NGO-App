@@ -161,7 +161,7 @@ function header(){const m=me(),no=myOffers().length;
   return `<header class="top"><img class="crest" src="${LOGO}" alt="Logo Narrengilde Oberried 1949 e.V."><div class="tt"><div class="eyebrow">Narrengilde Oberried</div><h1>Fasnacht 2027</h1></div>
   <button class="iconbtn" data-bell="1" aria-label="${no?plural(no,'neue Benachrichtigung','neue Benachrichtigungen'):'Benachrichtigungen'}">${I.bell}${no?`<i>${no}</i>`:''}</button>
   <button class="avatar" data-v="profil" aria-label="Profil von ${esc(m.name)}">${esc(initials(m.name))}</button></header><div class="blatz"></div>`}
-function dateBox(e,cls=''){const d=pd(e.date);return `<div class="date ${e.pflicht?'must':''} ${cls}"><small>${DAYS[d.getDay()].toUpperCase()}</small><b>${d.getDate()}</b><span>${MON[d.getMonth()]}</span></div>`}
+function dateBox(e,cls=''){const d=pd(e.date);return `<div class="date ${own(e)?'own':''} ${cls}"><small>${DAYS[d.getDay()].toUpperCase()}</small><b>${d.getDate()}</b><span>${MON[d.getMonth()]}</span></div>`}
 function tags(e){const a=[];
   if(e.haes)a.push('Häs');if(e.guggi)a.push('Guggis');if(e.maske)a.push('Maske');
   let h=a.map(t=>`<span class="tag">${t}</span>`).join('');
@@ -248,9 +248,10 @@ function renderTermine(){
   if(filter==='offen')list=list.filter(e=>!sg(e.id,S.me));
   if(filter==='pflicht')list=list.filter(e=>e.pflicht);
   if(filter==='bus')list=list.filter(e=>e.bus);
-  if(filter==='gruppe')list=list.filter(e=>own(e)||(m.group!=='guggi'&&e.haes)||(m.group!=='haes'&&e.guggi));
+  if(filter==='haes')list=list.filter(e=>own(e)||e.haes);
+  if(filter==='guggi')list=list.filter(e=>own(e)||e.guggi);
   const open=S.events.filter(e=>!sg(e.id,S.me)).length;
-  const chips=[['alle','Alle Termine'],['offen','Noch offen ('+open+')'],['bus','Mit Bus'],['pflicht','Pflicht'],['gruppe','Für '+GROUPS[m.group]]].map(([k,l])=>`<button class="chip" data-f="${k}" aria-pressed="${filter===k}">${esc(l)}</button>`).join('');
+  const chips=[['alle','Alle Termine'],['offen','Noch offen ('+open+')'],['bus','Mit Bus'],['pflicht','Pflicht'],['haes','Für Hästräger'],['guggi','Für Guggis']].map(([k,l])=>`<button class="chip" data-f="${k}" aria-pressed="${filter===k}">${esc(l)}</button>`).join('');
   const of=myOffers();
   const banner=of.length?`<button class="banner" data-offer="${of[0].id}">${I.bus}<span style="flex:1"><b>${xOffer(sg(of[0].id,S.me))?'Ein Platz für dein weiteres Kind ist frei!':'Ein Busplatz ist für dich frei!'}</b>${esc(of[0].title)} · Jetzt annehmen oder freigeben</span>${I.chev}</button>`:'';
   return `${header()}<div class="pad">${banner}<div class="chips" role="group" aria-label="Termine filtern">${chips}</div>${weekBlocks(list)||'<p class="empty">Keine Termine in dieser Ansicht.</p>'}</div>`;
@@ -384,12 +385,11 @@ function renderAdm(){
     const ins=who(e).filter(m=>sg(e.id,m.id)?.s==='an');
     body=`<section class="card"><table><tr><th>${plural(ins.length,'Person','Personen')} dabei</th><th class="n">${e.bus?'Bus':''}</th></tr>${ins.map(m=>{const x=sg(e.id,m.id);return `<tr><td>${esc(m.name)}${x.kids?` <small>+${plural(x.kids,'Kind','Kinder')}</small>`:''}${gTag(m)}<br><small>${m.guest?'ohne App-Konto':GROUPS[m.group]}</small></td><td class="n" style="font-weight:500">${e.bus?(onBus(x)?'ab '+(Number(x.hin)+1):'<small>ohne</small>'):''}${me()?.approver?`<br><button class="btn out xs" data-amed="${m.id}" data-ame="${e.id}" aria-label="${esc(m.name)} ändern">Ändern</button>`:''}</td></tr>`}).join('')||'<tr><td>Noch niemand</td><td></td></tr>'}</table></section>`;
   }else{
-    const wl=waitList(e),off=S.members.filter(m=>sg(e.id,m.id)?.s==='angebot'),offX=S.members.filter(m=>{const x=sg(e.id,m.id);return onBus(x)&&x.extra>0&&x.extraOfferAt}),ab=absagen(e),none=S.members.filter(m=>!sg(e.id,m.id)&&!ab.some(a=>a.m===m));
+    const wl=waitList(e),off=S.members.filter(m=>sg(e.id,m.id)?.s==='angebot'),offX=S.members.filter(m=>{const x=sg(e.id,m.id);return onBus(x)&&x.extra>0&&x.extraOfferAt}),ab=absagen(e);
     body=`<section class="card"><h2 style="font-size:20px">Abgesagt (${ab.length})</h2><table class="cancels">${ab.map(({m,why,at})=>`<tr><td>${esc(m.name)}${why?`<br><small>${esc(why)}</small>`:''}${at?'<br><span class="tag warn">war angemeldet</span>':''}</td><td class="n">${at?`${leadTxt(e,at)}<br><small>${whenTxt(at)}</small>`:''}</td></tr>`).join('')||'<tr><td class="muted">Niemand</td></tr>'}</table></section>
       <section class="card" style="margin-top:10px"><h2 style="font-size:20px">Warteliste</h2>
       <p class="small muted" style="margin:6px 0 0">${e.bus?`${plural(free(e),'Platz','Plätze')} frei. `:''}Freie Plätze werden nicht automatisch vergeben. ${me()?.approver?'Tippe auf „Zuteilen“.':'Zuteilen können die Admins.'}</p>
-      <table>${wl.map(([m,x,ex],i)=>`<tr><td>${i+1}. ${esc(m.name)}${gTag(m)} <small class="muted">seit ${stamp(ex?x.extraTs:x.ts)}</small>${ex?` <small>${plural(x.extra,'weiteres Kind','weitere Kinder')}, ist schon gebucht</small>`:x.kids?` <small>+${plural(x.kids,'Kind','Kinder')}</small>`:''}</td><td class="n">${ex?x.extra:1+(x.kids||0)}${me()?.approver?`<br><button class="link" data-amed="${m.id}" data-ame="${e.id}" data-amz="1">Zuteilen</button>`:''}</td></tr>`).join('')||'<tr><td class="muted">Niemand auf der Warteliste</td></tr>'}</table></section>
-      <section class="card" style="margin-top:10px"><h2 style="font-size:20px">Noch keine Antwort (${none.length})</h2><p class="small" style="margin:6px 0 0">${none.map(m=>esc(m.name)).join(', ')||'Alle haben geantwortet.'}</p></section>`;
+      <table>${wl.map(([m,x,ex],i)=>`<tr><td>${i+1}. ${esc(m.name)}${gTag(m)} <small class="muted">seit ${stamp(ex?x.extraTs:x.ts)}</small>${ex?` <small>${plural(x.extra,'weiteres Kind','weitere Kinder')}, ist schon gebucht</small>`:x.kids?` <small>+${plural(x.kids,'Kind','Kinder')}</small>`:''}</td><td class="n">${ex?x.extra:1+(x.kids||0)}${me()?.approver?`<br><button class="link" data-amed="${m.id}" data-ame="${e.id}" data-amz="1">Zuteilen</button>`:''}</td></tr>`).join('')||'<tr><td class="muted">Niemand auf der Warteliste</td></tr>'}</table></section>`;
   }
   return `<header class="top dark"><button class="iconbtn" data-admback="1" aria-label="Zurück zur Verwaltung">${I.back}</button><div class="tt"><div class="eyebrow">Verwaltung</div><h1 style="font-size:24px">${DAYS[d.getDay()]} ${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}. · ${esc(e.title)}</h1></div>
   <button class="iconbtn sq" data-edit="${e.id}" aria-label="Termin bearbeiten">${I.pen}</button></header>
@@ -634,7 +634,7 @@ document.addEventListener('click',evn=>{
     const mode=am.mode;closeSheet();await reload();toast(mode==='nicht'?n+' ausgetragen':n+': gespeichert')});
   if(ds.amsave)return act(async()=>{const e=ev(am.eid),n=S.members.find(m=>m.id===am.uid)?.name||'';
     await rpc('admin_set_signup',{eid:Number(am.eid),uid:am.uid,mode:am.mode,p_kids:e.kids?am.kids:0,p_hin:am.mode==='ohne'||am.mode==='nicht'?null:am.hin,p_rueck:am.mode==='ohne'||am.mode==='nicht'||am.rueck===''?null:am.rueck,p_fahrt:am.fahrt||0});
-    const x=sg(am.eid,am.uid),nach=am.mode==='bus'&&x&&(x.s==='warte'||(x.s==='an'&&x.extra>0));
+    const x=sg(am.eid,am.uid),nach=am.mode==='bus'&&x&&(x.s==='warte'||(x.s==='an'&&x.extra>0&&am.kids>x.kids));
     closeSheet();await reload();toast(n+(nach?': Platz zugeteilt, E-Mail ist unterwegs':': gespeichert'))});
   if(ds.dropx)return act(async()=>{await rpc('drop_extra',{eid:Number(ds.dropx)});await reload();offerId=null;done=null;go('termine');toast('Platz für weitere Kinder freigegeben, deine Buchung bleibt')});
   if(ds.vt){vtab=ds.vt;if(ds.vt!=='neu')editing=null;return render()}

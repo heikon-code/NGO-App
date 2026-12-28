@@ -567,7 +567,7 @@ begin
   end if;
   -- E-Mail nur beim Nachrücken von der Warteliste (Mitglied oder wartendes Kind bekommt einen Platz)
   if mode = 'bus' and p.notify_email and old.event_id is not null
-     and (old.status = 'warte' or (old.status = 'an' and coalesce(old.extra, 0) > 0)) then
+     and (old.status = 'warte' or (old.status = 'an' and coalesce(old.extra, 0) > 0 and k > old.kids)) then
     perform public.send_mail(p.email, 'Du hast einen Busplatz: ' || e.title,
       '<h2>Du bist von der Warteliste nachgerückt</h2><p><b>' || public.html_esc(e.title) || ', ' || to_char(e.date, 'DD.MM.YYYY') || '</b></p><p>'
       || txt || '</p><p>Der Platz ist fest gebucht. Kannst du doch nicht, sag bitte in der App ab.</p>');
