@@ -36,6 +36,8 @@ create table if not exists public.profiles (
   notify_email boolean not null default true,
   created_at   timestamptz not null default now()
 );
+-- Anzahl eigener Kinder unter 16 (nur die Zahl). Obergrenze für Kinder bei der Busanmeldung. null = noch nicht angegeben
+alter table public.profiles add column if not exists kids_u16 smallint check (kids_u16 between 0 and 8);
 
 -- Termine
 create table if not exists public.events (
@@ -259,6 +261,11 @@ begin
   select * into old from public.signups where event_id = eid and user_id = uid;
   had_old := found;
   kids := case when e.kids then greatest(0, least(8, coalesce(p_kids, 0))) else 0 end;
+  -- Nicht mehr Kinder als im Profil angegeben; eine ältere Buchung mit mehr Kindern darf bleiben
+  if kids > coalesce((select kids_u16 from public.profiles where id = uid), 0)
+     and not (had_old and kids <= old.kids) then
+    raise exception 'zu_viele_kinder';
+  end if;
 
   if mode = 'nicht' then
     insert into public.signups (event_id, user_id, status, kids, hin, rueck, fahrt, why)
@@ -417,7 +424,8 @@ $$;
 -- ------------------------------------------------------------
 
 -- Schritt 2 der Registrierung: Name, Gruppe, Zustimmung. Benachrichtigt den Admin.
-create or replace function public.complete_registration(p_name text, p_grp text) returns void
+drop function if exists public.complete_registration(text, text);
+create or replace function public.complete_registration(p_name text, p_grp text, p_kids int default null) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   p public.profiles%rowtype;
@@ -428,7 +436,8 @@ begin
   if length(trim(coalesce(p_name,''))) < 2 then raise exception 'name_fehlt'; end if;
   update public.profiles set name = left(trim(p_name), 80),
     grp = case when p_grp in ('haes','guggi','beides','passiv') then p_grp else 'haes' end,
-    consent_at = now()
+    consent_at = now(),
+    kids_u16 = case when p_kids between 0 and 8 then p_kids else kids_u16 end
   where id = auth.uid();
   if p.status = 'offen' and p.name = '' then
     -- Steht die bestätigte E-Mail-Adresse auf der Mitgliederliste, direkt freischalten
@@ -609,7 +618,7 @@ revoke all on public.member_list from anon, authenticated;
 revoke all on public.cancellations from anon, authenticated;
 
 grant select on public.profiles to authenticated;
-grant update (notify_email) on public.profiles to authenticated;
+grant update (notify_email, kids_u16) on public.profiles to authenticated;
 grant select, insert, update, delete on public.events to authenticated;
 grant select on public.signups to authenticated;
 grant select on public.cancellations to authenticated;
@@ -646,7 +655,7 @@ grant execute on function public.withdraw(bigint) to authenticated;
 grant execute on function public.accept_offer(bigint) to authenticated;
 grant execute on function public.decline_offer(bigint) to authenticated;
 grant execute on function public.event_stats() to authenticated;
-grant execute on function public.complete_registration(text, text) to authenticated;
+grant execute on function public.complete_registration(text, text, int) to authenticated;
 grant execute on function public.approve_member(uuid, text) to authenticated;
 grant execute on function public.reject_member(uuid) to authenticated;
 grant execute on function public.set_member(uuid, text, text, boolean) to authenticated;

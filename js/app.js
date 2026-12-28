@@ -23,7 +23,7 @@ const save=()=>{};
 const mapEvent=r=>({id:String(r.id),date:r.date,time:(r.time||'').slice(0,5),title:r.title,place:r.place,haes:r.haes,guggi:r.guggi,bus:r.bus,hin:r.hin||'',rueck:r.rueck||'',seats:r.seats,maske:r.maske,u18:r.u18||'',pflicht:r.pflicht,kids:r.kids,note:r.note||''});
 const mapSignup=r=>({s:r.status,kids:r.kids,hin:r.hin==null?'':String(r.hin),rueck:r.rueck==null?'':String(r.rueck),fahrt:r.fahrt||0,why:r.why||'',ts:Date.parse(r.created_at),offerAt:r.offer_at?Date.parse(r.offer_at):null});
 const mapMember=r=>({id:r.id,name:r.name,email:r.email,role:r.role,group:r.grp,status:r.status,approver:r.approver,notify:r.notify_email,at:Date.parse(r.created_at)});
-const ERR={nicht_freigeschaltet:'Dein Zugang ist noch nicht freigeschaltet.',zu_wenig_plaetze:'Es sind nicht mehr genug Plätze frei.',angebot_abgelaufen:'Das Angebot ist leider abgelaufen.',keine_berechtigung:'Dafür fehlt dir die Berechtigung.',eigene_rechte:'Deine eigenen Rechte kannst du nicht ändern.',eigenes_konto:'Dein eigenes Konto kannst du hier nicht entfernen.',letzter_admin:'Du bist der einzige Admin. Gib das Recht zum Freischalten erst an jemand anderen weiter.',name_fehlt:'Bitte gib deinen Namen an.',haltestelle_fehlt:'Bitte wähle eine Haltestelle.',kein_bus:'Für diesen Termin fährt kein Bus.'};
+const ERR={nicht_freigeschaltet:'Dein Zugang ist noch nicht freigeschaltet.',zu_wenig_plaetze:'Es sind nicht mehr genug Plätze frei.',angebot_abgelaufen:'Das Angebot ist leider abgelaufen.',keine_berechtigung:'Dafür fehlt dir die Berechtigung.',eigene_rechte:'Deine eigenen Rechte kannst du nicht ändern.',eigenes_konto:'Dein eigenes Konto kannst du hier nicht entfernen.',letzter_admin:'Du bist der einzige Admin. Gib das Recht zum Freischalten erst an jemand anderen weiter.',name_fehlt:'Bitte gib deinen Namen an.',zu_viele_kinder:'So viele Kinder hast du in deinem Profil nicht angegeben.',haltestelle_fehlt:'Bitte wähle eine Haltestelle.',kein_bus:'Für diesen Termin fährt kein Bus.'};
 function errText(e){const m=String(e?.message||e||'');for(const k in ERR)if(m.includes(k))return ERR[k];
   if(/Invalid login credentials/i.test(m))return 'E-Mail-Adresse oder Passwort stimmt nicht.';
   if(/security purposes|rate limit/i.test(m))return 'Bitte warte kurz und versuch es dann noch einmal.';
@@ -196,6 +196,8 @@ function renderLogin(){
     <form id="reg2Form"><input type="email" name="username" autocomplete="username" value="${esc(S.profile.email)}" hidden>
     <label class="l" for="rN">Vor- und Nachname</label><input class="inp" id="rN" required minlength="2" autocomplete="name">
     <label class="l" for="rG">Ich bin dabei als</label><select class="inp" id="rG">${Object.entries(GROUPS).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select>
+    <label class="l" for="rK">Eigene Kinder unter 16</label><select class="inp" id="rK">${[0,1,2,3,4,5,6,7,8].map(n=>`<option value="${n}" >${n===0?'Keine':n}</option>`).join('')}</select>
+    <p class="small muted" style="margin:6px 0 0">Nur die Anzahl. So viele Kinder kannst du bei Terminen mit anmelden. Änderbar im Profil.</p>
     <label class="l" for="rP">Passwort wählen</label><input class="inp" id="rP" name="new-password" type="password" required minlength="8" autocomplete="new-password">
     <p class="small muted" style="margin:6px 0 0">Mindestens 8 Zeichen. Dein Browser oder der Google Passwortmanager kann es speichern.</p>
     <label class="chk" style="margin-top:12px;align-items:flex-start"><input type="checkbox" id="rC" required style="margin-top:3px"> <span>Ich habe die <button type="button" class="link" data-legal="ds" style="padding:0;min-height:0">Datenschutzhinweise</button> gelesen und bin einverstanden, dass meine Angaben für die Busplanung gespeichert werden.</span></label>
@@ -244,6 +246,8 @@ function renderProfil(){const m=me();
   <div style="flex:1"><h2>${esc(m.name)}</h2><div class="small muted">${esc(m.email)}</div><div class="tags"><span class="tag">${GROUPS[m.group]}</span>${m.role==='verantwortlich'?'<span class="tag warn">Verantwortlich</span>':''}${m.approver?'<span class="tag warn">Admin</span>':''}</div></div></div>
   <div class="card"><h2>Benachrichtigungen</h2><p class="small" style="margin:6px 0 0">Wird ein Busplatz für dich frei, bekommst du eine E-Mail. Handy-Mitteilungen folgen in einer späteren Version.</p>
   <label class="chk" style="margin-top:8px"><input type="checkbox" id="nMail" ${S.profile?.notify_email!==false?'checked':''}> E-Mail bei freiem Busplatz</label></div>
+  <div class="card"><h2>Kinder</h2><p class="small" style="margin:6px 0 0">So viele Kinder unter 16 kannst du bei Terminen mit anmelden. Gespeichert wird nur die Anzahl.</p>
+  <label class="l" for="pK">Eigene Kinder unter 16</label><select class="inp" id="pK">${S.profile?.kids_u16==null?'<option value="" selected>Bitte auswählen</option>':''}${[0,1,2,3,4,5,6,7,8].map(n=>`<option value="${n}" ${S.profile?.kids_u16===n?'selected':''}>${n===0?'Keine':n}</option>`).join('')}</select></div>
   <div class="card"><h2>Passwort</h2><form id="pwForm"><input type="email" name="username" autocomplete="username" value="${esc(m.email)}" hidden>
   <label class="l" for="cP">Neues Passwort</label><input class="inp" id="cP" name="new-password" type="password" minlength="8" required autocomplete="new-password">
   <button class="btn sec" type="submit" style="margin-top:10px">Passwort ändern</button></form></div>
@@ -436,6 +440,7 @@ function offerSheet(){const o=myOffers();
 function openBook(id){const e=ev(id),x=sg(id,S.me)||{};
   bk={id,mode:x.s==='ab'?'nicht':(onBus(x)||x.s==='warte'||x.s==='angebot')?'bus':x.s==='an'?'ohne':(e.bus?'bus':'ohne'),
     hin:x.hin!==''&&x.hin!=null?Number(x.hin):0,rueck:x.s&&x.hin!==''&&x.hin!=null?(x.rueck===''?'':Number(x.rueck)):3,fahrt:x.fahrt||0,kids:x.kids||0,why:x.why||''};
+  bk.maxk=Math.max(S.profile?.kids_u16??0,x.kids||0);bk.kset=S.profile?.kids_u16!=null||(x.kids||0)>0;
   renderBook(true)}
 function renderBook(first){
   const e=ev(bk.id),x=sg(e.id,S.me),h=times(e.hin),r=times(e.rueck),fr=free(e,S.me),need=1+(e.kids?bk.kids:0);
@@ -447,8 +452,9 @@ function renderBook(first){
     mid+=`<fieldset style="border:0;padding:0;margin:0"><legend class="lbl" style="padding:0">Hinfahrt: Einstieg</legend><div class="stops" style="margin-top:6px">${HIN.map((n,i)=>`<label class="stop"><input type="radio" name="hin" value="${i}" ${bk.hin===i?'checked':''}><span><b>${i+1}</b> · ${esc(n)}</span><em>${dot(stopTime(e,bk.fahrt,i))}</em></label>`).join('')}</div></fieldset>
     <label class="lbl" for="bR" style="display:block">Rückfahrt: Ausstieg${r.length?' · ab '+uhr(r[bk.fahrt]||r[0]):''}</label><select class="inp" id="bR" style="margin-top:6px">${RUECK.map((n,i)=>`<option value="${i}" ${bk.rueck===i?'selected':''}>${i+1} · ${esc(n)}</option>`).join('')}<option value="" ${bk.rueck===''?'selected':''}>Ich fahre nicht mit zurück</option></select>`;
   }
-  if(bk.mode!=='nicht'&&e.kids)mid+=`<div class="stepper"><div class="tx"><b style="font-size:14px">Kinder mitnehmen</b><div style="font-size:12.5px;color:var(--mute)">${bk.mode==='bus'?'Jedes Kind braucht einen eigenen Platz':'Anzahl Kinder, ohne Namen'}</div></div>
-    <button type="button" data-kid="-1" aria-label="Ein Kind weniger" ${bk.kids<1?'disabled':''}>−</button><b class="n" aria-live="polite">${bk.kids}</b><button type="button" class="plus" data-kid="1" aria-label="Ein Kind mehr">+</button></div>`;
+  if(bk.mode!=='nicht'&&e.kids&&!bk.kset)mid+=`<p class="small" style="margin:10px 0 0">Kinder mitnehmen? Trag zuerst in deinem <button class="link" data-kidprof="1">Profil</button> ein, wie viele Kinder unter 16 du hast.</p>`;
+  if(bk.mode!=='nicht'&&e.kids&&bk.maxk>0)mid+=`<div class="stepper"><div class="tx"><b style="font-size:14px">Kinder mitnehmen</b><div style="font-size:12.5px;color:var(--mute)">${bk.mode==='bus'?'Jedes Kind braucht einen eigenen Platz':'Anzahl Kinder, ohne Namen'}</div></div>
+    <button type="button" data-kid="-1" aria-label="Ein Kind weniger" ${bk.kids<1?'disabled':''}>−</button><b class="n" aria-live="polite">${bk.kids}</b><button type="button" class="plus" data-kid="1" aria-label="Ein Kind mehr" ${bk.kids>=bk.maxk?'disabled':''}>+</button></div>`;
   if(bk.mode==='nicht')mid+=`<label class="lbl" for="bW" style="display:block">${e.pflicht?'Pflichttermin: Grund für die Absage':'Grund (freiwillig)'}</label><input class="inp" id="bW" style="margin-top:6px" value="${esc(bk.why)}" placeholder="z. B. krank, Arbeit">`;
   let label,note='',dis=false;
   if(bk.mode==='bus'){
@@ -478,7 +484,7 @@ function copyList(id){
 
 function legalSheet(k){const v=CFG.verein||{};
   const ds=`<p><b>Verantwortlich:</b> ${esc(v.name||'Narrengilde Oberried 1949 e.V.')}${v.adresse?', '+esc(v.adresse):''}${v.kontakt?'<br>Kontakt: '+esc(v.kontakt):''}</p>
-  <p><b>Was wir speichern:</b> Name, E-Mail-Adresse, Gruppe (Häs, Guggi, passiv), Rolle in der App, deine Zu- und Absagen mit Haltestelle, Fahrt und Anzahl der mitfahrenden Kinder (ohne Namen) sowie den Zeitpunkt deiner Zustimmung.</p>
+  <p><b>Was wir speichern:</b> Name, E-Mail-Adresse, Gruppe (Häs, Guggi, passiv), Anzahl deiner Kinder unter 16 (ohne Namen und Geburtsdaten), Rolle in der App, deine Zu- und Absagen mit Haltestelle, Fahrt und Anzahl der mitfahrenden Kinder (ohne Namen) sowie den Zeitpunkt deiner Zustimmung.</p>
   <p><b>Abmeldungen:</b> Warst du angemeldet und meldest dich wieder ab, speichern wir zusätzlich den Zeitpunkt. Die Admins sehen in einer Liste, wer sich von welchem Termin wieder abgemeldet hat, um die Fahrten besser planen zu können (berechtigtes Interesse, Art. 6 Abs. 1 lit. f DSGVO). Meldest du dich wieder an, wird der Eintrag gelöscht. Du kannst dem widersprechen, wende dich dazu an den Verein.</p>
   <p><b>Wozu:</b> Organisation der Fahrten und Veranstaltungen des Vereins (Art. 6 Abs. 1 lit. b und f DSGVO, Mitgliedschaft und berechtigtes Interesse an der Busplanung) und auf Grundlage deiner Einwilligung (Art. 6 Abs. 1 lit. a DSGVO).</p>
   <p><b>Freischaltung:</b> Bei der Registrierung gleichen wir deine bestätigte E-Mail-Adresse mit der Mitgliederliste des Vereins (Vorname, Nachname, E-Mail) ab. Stimmt sie überein, wirst du automatisch freigeschaltet, sonst prüft ein Admin deine Registrierung. Die Liste sehen nur die Admins.</p>
@@ -533,7 +539,8 @@ document.addEventListener('click',evn=>{
   if(ds.book)return openBook(ds.book);
   if(ds.mode){bk.mode=ds.mode;return renderBook()}
   if(ds.fahrt){bk.fahrt=Number(ds.fahrt);return renderBook()}
-  if(ds.kid){bk.kids=Math.max(0,Math.min(8,bk.kids+Number(ds.kid)));return renderBook()}
+  if(ds.kid){bk.kids=Math.max(0,Math.min(bk.maxk,bk.kids+Number(ds.kid)));return renderBook()}
+  if(ds.kidprof){closeSheet();return go('profil')}
   if(ds.bksave)return saveBook();
   if(ds.bkclear)return act(async()=>{await rpc('withdraw',{eid:Number(bk.id)});closeSheet();await reload();toast('Antwort zurückgenommen')});
   if(ds.cancel){const e=ev(ds.cancel),x=sg(e.id,S.me);return openSheet(`<h2>${x?.s==='warte'?'Von der Warteliste nehmen?':'Vom Bus abmelden?'}</h2><p>${esc(e.title)}, ${dateLong(e)}. ${x?.s==='warte'?'Du verlierst deinen Platz auf der Warteliste.':'Dein Platz wird für andere frei.'}</p><div class="stack"><button class="btn big" data-really="${e.id}">Ja, abmelden</button><button class="btn sec" data-close>Nein, doch nicht</button></div>`,'Abmelden')}
@@ -562,6 +569,7 @@ document.addEventListener('change',evn=>{
     let t;try{t=new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch(_){t=new TextDecoder('windows-1252').decode(buf)}
     t=t.replace(/^\uFEFF/,'');$('mlT').value=t;el.value='';
     const n=parseMemberList(t).rows.length;toast(n?n+' E-Mail-Adressen erkannt':'Keine E-Mail-Adressen in der Datei gefunden')});
+  if(el.id==='pK'&&el.value!=='')return act(async()=>{const {error}=await sb.from('profiles').update({kids_u16:Number(el.value)}).eq('id',S.me);if(error)throw error;await reload();toast('Gespeichert')});
   if(el.id==='nMail')return act(async()=>{const {error}=await sb.from('profiles').update({notify_email:el.checked}).eq('id',S.me);if(error)throw error;await reload();toast('Gespeichert')});
   if(el.id==='fD'&&el.value&&pd(el.value).getDay()===0)$('fK').checked=true;
 });
@@ -577,7 +585,7 @@ document.addEventListener('submit',evn=>{
     return act(async()=>{const {error}=await sb.auth.signInWithPassword({email:em,password:pw});if(error){$('lErr').textContent=errText(error);return}view='termine';await reload();scrollTo(0,0)})}
   if(f.id==='reg1Form'){const em=$('rE').value.trim().toLowerCase();authInfo=em;
     return act(async()=>{const {error}=await sb.auth.signInWithOtp({email:em,options:{shouldCreateUser:true,emailRedirectTo:APP_URL}});if(error)throw error;authMode='reg1sent';render();scrollTo(0,0)})}
-  if(f.id==='reg2Form')return act(async()=>{const {error}=await sb.auth.updateUser({password:$('rP').value});if(error&&!(error.code==='same_password'||/different from the old/i.test(error.message)))throw error;await rpc('complete_registration',{p_name:$('rN').value.trim(),p_grp:$('rG').value});authMode='regdone';await reload();scrollTo(0,0)});
+  if(f.id==='reg2Form')return act(async()=>{const {error}=await sb.auth.updateUser({password:$('rP').value});if(error&&!(error.code==='same_password'||/different from the old/i.test(error.message)))throw error;await rpc('complete_registration',{p_name:$('rN').value.trim(),p_grp:$('rG').value,p_kids:Number($('rK').value)});authMode='regdone';await reload();scrollTo(0,0)});
   if(f.id==='newpwForm')return act(async()=>{const {error}=await sb.auth.updateUser({password:$('nP').value});if(error)throw error;authMode=null;await reload();toast('Neues Passwort gespeichert')});
   if(f.id==='pwForm')return act(async()=>{const {error}=await sb.auth.updateUser({password:$('cP').value});if(error)throw error;$('cP').value='';toast('Passwort geändert')});
   if(f.id!=='evForm')return;
