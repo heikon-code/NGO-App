@@ -85,7 +85,7 @@ function renderDown(){const m=new Date().getMonth()+1,off=m>=4&&m<=10;
   :`<h2 style="font-size:26px">Gerade nicht erreichbar</h2><p style="margin:6px 0 0">Die App erreicht ihren Server im Moment nicht. Das liegt nicht an deinem Handy. Bitte versuch es in ein paar Minuten noch einmal.${off?' Außerhalb der Fasnachtssaison macht die App auch Sommerpause.':''}</p><button class="btn big" data-refresh="1" style="margin-top:16px">Neu laden</button>`)}
 
 // Ansicht
-let view='termine',filter='alle',vtab='termine',adm=null,atab='bus',editing=null,done=null,offerId=null,msearch='',bk=null,cancels=null;
+let view='termine',filter='alle',vtab='termine',adm=null,atab='bus',editing=null,done=null,offerId=null,msearch='',tsearch='',bk=null,cancels=null;
 const $=id=>document.getElementById(id);
 const me=()=>S.members.find(m=>m.id===S.me);
 // Alle Personen eines Termins: Mitglieder und eingetragene Gäste
@@ -245,9 +245,9 @@ function renderLogin(){
 
 function renderTermine(){
   let list=S.events;const m=me();
-  if(filter==='offen')list=list.filter(e=>!sg(e.id,S.me));
   if(filter==='pflicht')list=list.filter(e=>e.pflicht);
   if(filter==='bus')list=list.filter(e=>e.bus);
+  if(filter==='offen')list=list.filter(e=>!sg(e.id,S.me));
   if(filter==='haes')list=list.filter(e=>own(e)||e.haes);
   if(filter==='guggi')list=list.filter(e=>own(e)||e.guggi);
   const open=S.events.filter(e=>!sg(e.id,S.me)).length;
@@ -262,7 +262,7 @@ function renderMeine(){
   const seats=mine.filter(e=>onBus(sg(e.id,S.me))).length,wt=mine.filter(e=>sg(e.id,S.me).s==='warte').length;
   return `${header()}<div class="pad"><div class="wk"><h2>Meine Fahrten</h2><span>${plural(mine.length-wt,'Zusage','Zusagen')} · ${seats} mit Bus${wt?` · ${wt} auf der Warteliste`:''}</span></div>
   ${mine.length?mine.map(e=>evCard(e,sg(e.id,S.me).s==='warte')).join(''):'<p class="empty">Du hast dich noch nirgends angemeldet.<br><button class="link" data-v="termine">Zu den Terminen</button></p>'}
-  ${abs.length?`<div class="wk"><h2>Abgesagt</h2><span>${abs.length}</span></div>${abs.map(e=>evCard(e)).join('')}`:''}</div>`;
+  ${abs.length?`<hr class="sep" aria-hidden="true"><div class="wk"><h2>Abgesagt</h2><span>${abs.length}</span></div>${abs.map(e=>evCard(e)).join('')}`:''}</div>`;
 }
 function renderProfil(){const m=me();
   return `${header()}<div class="pad"><div class="card" style="display:flex;gap:14px;align-items:center"><div class="avatar" style="width:60px;height:60px;font-size:20px;display:grid;place-items:center">${esc(initials(m.name))}</div>
@@ -382,8 +382,9 @@ function renderAdm(){
       body=h.map((hv,f)=>`<section class="card"><h2 style="font-size:20px">Hinfahrt${h.length>1?' '+(f+1):''} · Abfahrt ${uhr(hv)}</h2><table>${hinStops(e).map(({i,n,m,off})=>{const cnt=who(e).filter(mb=>{const x=sg(e.id,mb.id);return onBus(x)&&Number(x.hin)===i&&(x.fahrt||0)===f}).reduce((s,mb)=>s+1+(sg(e.id,mb.id).kids||0),0);return off&&!cnt?'':`<tr><td>${i+1} · ${esc(n)} <small>${dot(addMin(hv,m))}</small></td><td class="n">${cnt}</td></tr>`}).join('')}</table></section>`).join('')
       +`<section class="card" style="margin-top:10px"><h2 style="font-size:20px">Rückfahrt · ${r.length?r.map(uhr).join(' / '):'offen'}</h2><table>${rueckStops(e).map(({i,n,off})=>off&&!c.downs[i]?'':`<tr><td>${i+1} · ${esc(n)}</td><td class="n">${c.downs[i]}</td></tr>`).join('')}</table>${c.noRet?`<div class="small muted" style="margin-top:4px">${plural(c.noRet,'Person','Personen')} ohne Rückfahrt</div>`:''}</section>`;}
   }else if(atab==='teil'){
-    const ins=who(e).filter(m=>sg(e.id,m.id)?.s==='an');
-    body=`<section class="card"><table><tr><th>${plural(ins.length,'Person','Personen')} dabei</th><th class="n">${e.bus?'Bus':''}</th></tr>${ins.map(m=>{const x=sg(e.id,m.id);return `<tr><td>${esc(m.name)}${x.kids?` <small>+${plural(x.kids,'Kind','Kinder')}</small>`:''}${gTag(m)}<br><small>${m.guest?'ohne App-Konto':GROUPS[m.group]}</small></td><td class="n" style="font-weight:500">${e.bus?(onBus(x)?'ab '+(Number(x.hin)+1):'<small>ohne</small>'):''}${me()?.approver?`<br><button class="btn out xs" data-amed="${m.id}" data-ame="${e.id}" aria-label="${esc(m.name)} ändern">Ändern</button>`:''}</td></tr>`}).join('')||'<tr><td>Noch niemand</td><td></td></tr>'}</table></section>`;
+    const all=who(e).filter(m=>sg(e.id,m.id)?.s==='an'),tq=tsearch.toLowerCase(),ins=all.filter(m=>!tq||m.name.toLowerCase().includes(tq));
+    body=`<label class="l" for="tS" style="margin-top:0">Suchen</label><input class="inp" id="tS" value="${esc(tsearch)}" placeholder="Name" style="margin-bottom:10px">
+    <section class="card"><table><tr><th>${tq?`${ins.length} von ${all.length} Personen`:plural(ins.length,'Person','Personen')+' dabei'}</th><th class="n">${e.bus?'Bus':''}</th></tr>${ins.map(m=>{const x=sg(e.id,m.id);return `<tr><td>${esc(m.name)}${x.kids?` <small>+${plural(x.kids,'Kind','Kinder')}</small>`:''}${gTag(m)}<br><small>${m.guest?'ohne App-Konto':GROUPS[m.group]}</small></td><td class="n" style="font-weight:500">${e.bus?(onBus(x)?'ab '+(Number(x.hin)+1):'<small>ohne</small>'):''}${me()?.approver?`<br><button class="btn out xs" data-amed="${m.id}" data-ame="${e.id}" aria-label="${esc(m.name)} ändern">Ändern</button>`:''}</td></tr>`}).join('')||`<tr><td>${tq?'Niemand gefunden':'Noch niemand'}</td><td></td></tr>`}</table></section>`;
   }else{
     const wl=waitList(e),off=S.members.filter(m=>sg(e.id,m.id)?.s==='angebot'),offX=S.members.filter(m=>{const x=sg(e.id,m.id);return onBus(x)&&x.extra>0&&x.extraOfferAt}),ab=absagen(e);
     body=`<section class="card"><h2 style="font-size:20px">Abgesagt (${ab.length})</h2><table class="cancels">${ab.map(({m,why,at})=>`<tr><td>${esc(m.name)}${why?`<br><small>${esc(why)}</small>`:''}${at?'<br><span class="tag warn">war angemeldet</span>':''}</td><td class="n">${at?`${leadTxt(e,at)}<br><small>${whenTxt(at)}</small>`:''}</td></tr>`).join('')||'<tr><td class="muted">Niemand</td></tr>'}</table></section>
@@ -638,7 +639,7 @@ document.addEventListener('click',evn=>{
     closeSheet();await reload();toast(n+(nach?': Platz zugeteilt, E-Mail ist unterwegs':': gespeichert'))});
   if(ds.dropx)return act(async()=>{await rpc('drop_extra',{eid:Number(ds.dropx)});await reload();offerId=null;done=null;go('termine');toast('Platz für weitere Kinder freigegeben, deine Buchung bleibt')});
   if(ds.vt){vtab=ds.vt;if(ds.vt!=='neu')editing=null;return render()}
-  if(ds.adm){adm=ds.adm;atab='bus';return go('verw')}
+  if(ds.adm){adm=ds.adm;atab='bus';tsearch='';return go('verw')}
   if(ds.admback){adm=null;return go('verw')}
   if(ds.at){atab=ds.at;return render()}
   if(ds.copy)return copyList(ds.copy);
@@ -670,6 +671,7 @@ document.addEventListener('change',evn=>{
 document.addEventListener('input',evn=>{const el=evn.target;
   if(am&&el.id==='amG'){am.gname=el.value;return}
   if(bk&&el.id==='bW'){bk.why=el.value;return}
+  if(el.id==='tS'){tsearch=el.value;const pos=el.selectionStart;render();const i=$('tS');i.focus();i.setSelectionRange(pos,pos)}
   if(el.id==='mS'){msearch=el.value;const pos=el.selectionStart;render();const i=$('mS');i.focus();i.setSelectionRange(pos,pos)}});
 $('sheet').addEventListener('click',evn=>{if(evn.target.id==='sheet')closeSheet()});
 document.addEventListener('keydown',evn=>{if(evn.key==='Escape'&&$('sheet').classList.contains('on'))closeSheet()});
@@ -716,6 +718,11 @@ async function boot(){
   setInterval(()=>{if(document.visibilityState==='visible'&&S.me&&!busy&&!$('sheet').classList.contains('on')&&view!=='done')reload()},60000);
 }
 render();boot();
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol==='https:'){
+  // Neue Fassung: gleich nach dem Öffnen einmal neu laden, damit sie sofort zu sehen ist
+  const t0=Date.now(),hadSW=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadSW&&Date.now()-t0<15000)location.reload()});
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
+}
 
 }
