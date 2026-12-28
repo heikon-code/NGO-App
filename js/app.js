@@ -716,6 +716,11 @@ async function boot(){
   setInterval(()=>{if(document.visibilityState==='visible'&&S.me&&!busy&&!$('sheet').classList.contains('on')&&view!=='done')reload()},60000);
 }
 render();boot();
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol==='https:'){
+  // Neue Fassung: gleich nach dem Öffnen einmal neu laden, damit sie sofort zu sehen ist
+  const t0=Date.now(),hadSW=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadSW&&Date.now()-t0<15000)location.reload()});
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
+}
 
 }
