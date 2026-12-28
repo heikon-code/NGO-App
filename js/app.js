@@ -348,7 +348,7 @@ function renderVerw(){
   else if(vtab==='mitglieder')body=renderMitglieder();
   else if(vtab==='abm'&&me().approver)body=renderCancels();
   else body=weeks(S.events).map(([k,evs])=>{const n=weekNo(k);return `<div class="wk"><h2>${n?n+'. Wochenende':'Dezember'}</h2><span>${rangeTxt(evs)}</span></div>`+evs.map(e=>{const t=tally(e);
-    return `<button class="arow" data-adm="${e.id}">${dateBox(e)}<div class="bd"><h3>${esc(e.title)}</h3><div class="small muted">${e.bus?`Bus ${used(e)}/${e.seats}`:'Kein Bus'} · ${t.an} dabei${t.wait?' · '+t.wait+' Warteliste':''} · ${t.open} offen</div></div>${I.chev}</button>`}).join('')}).join('');
+    return `<button class="arow" data-adm="${e.id}">${dateBox(e)}<div class="bd"><h3>${esc(e.title)}</h3><div class="small muted">${e.bus?`Bus ${used(e)}/${e.seats}`:'Kein Bus'} · ${t.an} dabei${t.wait?' · '+t.wait+' Warteliste':''}</div></div>${I.chev}</button>`}).join('')}).join('');
   return `${header()}<div class="pad"><div class="wk"><h2>Verwaltung</h2><span>nur für Verantwortliche</span></div>${seg}${body}</div>`;
 }
 // Abstand zwischen Abmeldung und erster Abfahrt (ohne Bus: Beginn, sonst 12 Uhr)
@@ -372,7 +372,7 @@ function stopCounts(e){const ups=hinStops(e).map(()=>0),downs=rueckStops(e).map(
 function renderAdm(){
   const e=ev(adm);if(!e){adm=null;return renderVerw()}
   const t=tally(e),d=pd(e.date),h=times(e.hin),r=times(e.rueck);
-  const tiles=`<div class="tiles"><div class="t-bus"><b>${e.bus?used(e)+'/'+e.seats:t.an}</b><span>${e.bus?'Bus':'dabei'}</span></div><div class="t-wait"><b>${t.wait+t.offer}</b><span>Warteliste</span></div><div><b>${e.bus?t.ohne:t.kids}</b><span>${e.bus?'ohne Bus':'Kinder'}</span></div><div><b>${t.open}</b><span>offen</span></div></div>`;
+  const tiles=`<div class="tiles"><div class="t-bus"><b>${e.bus?used(e)+'/'+e.seats:t.an}</b><span>${e.bus?'Bus':'dabei'}</span></div><div class="t-wait"><b>${t.wait+t.offer}</b><span>Warteliste</span></div><div><b>${e.bus?t.ohne:t.kids}</b><span>${e.bus?'ohne Bus':'Kinder'}</span></div></div>`;
   const tabs=`<div class="seg light" style="margin-top:14px">${[['bus','Busplan'],['teil','Teilnehmer'],['abs',(waitList(e).length?`Warteliste (${waitList(e).length}) · `:'')+(absagen(e).length?`Absagen (${absagen(e).length})`:'Absagen')]].map(([k,l])=>`<button data-at="${k}" aria-pressed="${atab===k}">${l}</button>`).join('')}</div>`;
   let body='';
   if(atab==='bus'){

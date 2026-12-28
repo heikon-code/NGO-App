@@ -133,6 +133,7 @@ test('Admin trägt eine Person ohne Konto ein und ändert ein Mitglied direkt in
   await expect(page.getByRole('status')).toContainText('Opa Otto: gespeichert');
   expect(await echt.zeilen('select name, status, kids from public.guests')).toEqual([{ name: 'Opa Otto', status: 'an', kids: 1 }]);
   await expect(page.locator('.tiles')).toContainText('3/10');
+  await expect(page.locator('.tiles')).not.toContainText('offen');
 
   await page.getByRole('button', { name: 'Teilnehmer' }).click();
   await expect(page.locator('#app')).toContainText('Opa Otto');
