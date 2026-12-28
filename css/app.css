@@ -217,3 +217,13 @@ dl.facts2 dd{margin:0}
 @media(max-width:560px){.preg{grid-template-columns:minmax(0,1fr)}.pact{justify-content:flex-start}}
 .alt{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px;margin-top:6px}
 .err{color:var(--no);font-weight:600;font-size:14px;min-height:0}
+/* Statistik */
+.stat{border-bottom:1px solid var(--line2)}
+.stat:last-child{border-bottom:0}
+.stat summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:56px;padding:8px 0;cursor:pointer;list-style:none}
+.stat summary::-webkit-details-marker{display:none}
+.stat summary small{color:var(--mute)}
+.stat summary .tag{flex:none}
+.stat table{margin:0 0 10px;padding-left:12px;border-left:3px solid var(--line2);display:block}
+.stat tbody{display:table;width:100%;padding-left:12px}
+.stat td.n{white-space:nowrap}
