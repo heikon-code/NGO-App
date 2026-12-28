@@ -42,6 +42,7 @@
 
 ## Liste der Abmeldungen (ergänzt 28.12.)
 - Unter Verwaltung, Abmeldungen sehen nur Admins, welche Mitglieder angemeldet waren und sich wieder abgemeldet haben, mit Termin und Zeitpunkt. Wer von Anfang an abgesagt hat, steht nicht darin. Weitere Auswertungen gibt es bewusst nicht.
+- Im Termin selbst zeigt der Reiter "Absagen" alle Absagen mit Anzahl. Admins sehen dort zusätzlich, wer vorher angemeldet war und wann die Abmeldung kam.
 - Gespeichert wird pro Mitglied und Termin höchstens ein Eintrag mit dem Zeitpunkt. Meldet sich die Person wieder an, verschwindet er. Gelöscht wird nach der Saison zusammen mit den Anmeldungen.
 
 ## Noch offen

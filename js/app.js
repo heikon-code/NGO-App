@@ -50,7 +50,8 @@ async function loadAll(){
     fetchAll(()=>sb.from('signups').select('*').order('event_id').order('user_id')),
     sb.rpc('event_stats'),
     (resp||appr)?fetchAll(()=>sb.from('profiles').select('*').order('name').order('id')):Promise.resolve({data:[pr.data]}),
-    appr?sb.rpc('member_list_count'):Promise.resolve({data:null})]);
+    appr?sb.rpc('member_list_count'):Promise.resolve({data:null}),
+    appr?loadCancels():null]);
   for(const r of [evs,sus,st,mem,ml])if(r.error)throw r.error;
   S.mlist=ml.data;
   S.events=evs.data.map(mapEvent);
@@ -61,7 +62,7 @@ async function loadAll(){
   S.pending=all.filter(m=>m.status==='offen'&&m.name);
   S.me=uid;
 }
-// Abmeldungen: erst beim Öffnen laden, nur Admins bekommen Daten
+// Abmeldungen nach einer Zusage: nur für Admins. Fehlt die Tabelle noch, läuft der Rest der App normal weiter
 async function loadCancels(){
   const {data,error}=await fetchAll(()=>sb.from('cancellations').select('*').order('event_id').order('user_id'));
   if(error){console.error(error);cancels={err:/^(42P01|PGRST205)$/.test(error.code||'')?'setup':errText(error)};return}
@@ -75,7 +76,7 @@ async function checkDown(){
     return r.status===540?'pause':r.ok?null:'stoerung'}
   catch(_){try{await fetch('manifest.webmanifest',{cache:'no-store'});return 'stoerung'}catch(_){return 'offline'}}
 }
-async function reload(){try{await loadAll();if(vtab==='abm'&&view==='verw'&&me()?.approver)await loadCancels();loadErr='';down=null}catch(e){console.error(e);loadErr=errText(e);const d=await checkDown();down=d==='offline'?null:d}render()}
+async function reload(){try{await loadAll();loadErr='';down=null}catch(e){console.error(e);loadErr=errText(e);const d=await checkDown();down=d==='offline'?null:d}render()}
 function renderDown(){const m=new Date().getMonth()+1,off=m>=4&&m<=10;
   return authShell(down==='pause'?`<h2 style="font-size:26px">Sommerpause</h2><p style="margin:6px 0 0">Außerhalb der Fasnachtssaison ruht die App. Zum Saisonstart ist sie mit allen Daten wieder da. Bei Fragen wende dich an den Vorstand.</p><button class="btn big" data-refresh="1" style="margin-top:16px">Neu laden</button>`
   :`<h2 style="font-size:26px">Gerade nicht erreichbar</h2><p style="margin:6px 0 0">Die App erreicht ihren Server im Moment nicht. Das liegt nicht an deinem Handy. Bitte versuch es in ein paar Minuten noch einmal.${off?' Außerhalb der Fasnachtssaison macht die App auch Sommerpause.':''}</p><button class="btn big" data-refresh="1" style="margin-top:16px">Neu laden</button>`)}
@@ -105,7 +106,7 @@ const waitList=e=>S.members.map(m=>[m,sg(e.id,m.id)]).filter(([,x])=>x?.s==='war
 const waitPos=(e,mid)=>isResp()?waitList(e).findIndex(([m])=>m.id===mid)+1:(S.stats[e.id]?.my_wait_pos||0);
 function tally(e){
   if(!isResp()){const s=S.stats[e.id]||{};const an=s.an||0,ab=s.ab||0,wait=s.warte||0,offer=s.angebot||0,bus=s.bus||0;return{an,ab,kids:s.kids||0,bus,wait,offer,ohne:an-bus,open:Math.max(0,(s.members||0)-an-ab-wait-offer)}}
-  let an=0,ab=0,kids=0,bus=0,wait=0,offer=0;S.members.forEach(m=>{const x=sg(e.id,m.id);if(!x)return;if(x.s==='an'){an++;kids+=x.kids||0;if(onBus(x))bus++}else if(x.s==='ab')ab++;else if(x.s==='warte')wait++;else if(x.s==='angebot')offer++});return{an,ab,kids,bus,wait,offer,ohne:an-bus,open:S.members.length-an-ab-wait-offer}}
+  let an=0,ab=0,kids=0,bus=0,wait=0,offer=0;S.members.forEach(m=>{const x=sg(e.id,m.id);if(!x)return;if(x.s==='an'){an++;kids+=x.kids||0;if(onBus(x))bus++}else if(x.s==='ab')ab++;else if(x.s==='warte')wait++;else if(x.s==='angebot')offer++});return{an,ab,kids,bus,wait,offer,ohne:an-bus,open:S.members.length-an-ab-wait-offer-absagen(e).filter(a=>!sg(e.id,a.m.id)).length}}
 
 function addMin(t,min){if(!t)return'';const[h,m]=t.split(':').map(Number);let x=(h*60+m+min+1440)%1440;return String(Math.floor(x/60)).padStart(2,'0')+':'+String(x%60).padStart(2,'0')}
 const stopTime=(e,fahrt,i)=>addMin(times(e.hin)[fahrt]||times(e.hin)[0]||'',HIN_OFF[i]);
@@ -311,13 +312,17 @@ function renderVerw(){
 // Abstand zwischen Abmeldung und erster Abfahrt (ohne Bus: Beginn, sonst 12 Uhr)
 function leadTxt(e,at){const [h,m]=((e.bus&&times(e.hin)[0])||e.time||'12:00').split(':').map(Number),d=pd(e.date);d.setHours(h||0,m||0);
   const l=Math.floor((d-at)/6e4);return l<0?'nach dem Start':l<60?l+' Min. vorher':l<2880?Math.floor(l/60)+' Std. vorher':Math.floor(l/1440)+' Tage vorher'}
+const whenTxt=t=>{const d=new Date(t);return `${d.getDate()}. ${MON[d.getMonth()]}, ${String(d.getHours()).padStart(2,'0')}.${String(d.getMinutes()).padStart(2,'0')} Uhr`};
+// Absagen eines Termins. Admins sehen auch, wer vorher angemeldet war, selbst wenn die Antwort ganz zurückgenommen wurde
+function absagen(e){
+  const c=new Map();if(me()?.approver)(cancels?.rows||[]).forEach(r=>{if(r.e===e.id)c.set(r.m,r.at)});
+  return S.members.filter(m=>sg(e.id,m.id)?.s==='ab'||c.has(m.id)).map(m=>({m,why:sg(e.id,m.id)?.why||'',at:c.get(m.id)})).sort((a,b)=>(b.at||0)-(a.at||0)||a.m.name.localeCompare(b.m.name))}
 function renderCancels(){
   if(!cancels)return '<p class="empty">Lädt …</p>';
   if(cancels.err)return `<div class="card"><h2>Abmeldungen</h2><p class="small" style="margin:6px 0 0">${cancels.err==='setup'?'Diese Liste ist in der Datenbank noch nicht eingerichtet. Bitte die aktuelle Datei <b>supabase/schema.sql</b> einmal im SQL Editor von Supabase ausführen.':esc(cancels.err)}</p></div>`;
   const rows=cancels.rows.map(r=>({...r,e:ev(r.e),m:S.members.find(m=>m.id===r.m)})).filter(r=>r.e&&r.m).sort((a,b)=>b.at-a.at);
-  const when=t=>{const d=new Date(t);return `${d.getDate()}. ${MON[d.getMonth()]}, ${String(d.getHours()).padStart(2,'0')}.${String(d.getMinutes()).padStart(2,'0')} Uhr`};
   return `<section class="card"><h2>Abmeldungen (${rows.length})</h2><p class="small muted" style="margin:2px 0 0">Mitglieder, die angemeldet waren und sich wieder abgemeldet haben. Neueste zuerst.</p>
-  ${rows.length?`<table class="cancels">${rows.map(r=>`<tr><td><b>${esc(r.m.name)}</b><br>${esc(r.e.title)}<br><small>${dateLong(r.e)}</small></td><td class="n">${leadTxt(r.e,r.at)}<br><small>${when(r.at)}</small></td></tr>`).join('')}</table>`:'<p class="empty" style="padding:20px 0">Bisher hat sich niemand wieder abgemeldet.</p>'}</section>
+  ${rows.length?`<table class="cancels">${rows.map(r=>`<tr><td><b>${esc(r.m.name)}</b><br>${esc(r.e.title)}<br><small>${dateLong(r.e)}</small></td><td class="n">${leadTxt(r.e,r.at)}<br><small>${whenTxt(r.at)}</small></td></tr>`).join('')}</table>`:'<p class="empty" style="padding:20px 0">Bisher hat sich niemand wieder abgemeldet.</p>'}</section>
   <p class="demo">Wer sich wieder anmeldet, verschwindet aus der Liste. Diese Seite sehen nur Admins.</p>`;
 }
 function stopCounts(e){const ups=HIN.map(()=>0),downs=RUECK.map(()=>0);let noRet=0;
@@ -326,7 +331,7 @@ function renderAdm(){
   const e=ev(adm);if(!e){adm=null;return renderVerw()}
   const t=tally(e),d=pd(e.date),h=times(e.hin),r=times(e.rueck);
   const tiles=`<div class="tiles"><div class="t-bus"><b>${e.bus?used(e)+'/'+e.seats:t.an}</b><span>${e.bus?'Bus':'dabei'}</span></div><div class="t-wait"><b>${t.wait+t.offer}</b><span>Warteliste</span></div><div><b>${e.bus?t.ohne:t.kids}</b><span>${e.bus?'ohne Bus':'Kinder'}</span></div><div><b>${t.open}</b><span>offen</span></div></div>`;
-  const tabs=`<div class="seg light" style="margin-top:14px">${[['bus','Busplan'],['teil','Teilnehmer'],['abs','Absagen']].map(([k,l])=>`<button data-at="${k}" aria-pressed="${atab===k}">${l}</button>`).join('')}</div>`;
+  const tabs=`<div class="seg light" style="margin-top:14px">${[['bus','Busplan'],['teil','Teilnehmer'],['abs',absagen(e).length?`Absagen (${absagen(e).length})`:'Absagen']].map(([k,l])=>`<button data-at="${k}" aria-pressed="${atab===k}">${l}</button>`).join('')}</div>`;
   let body='';
   if(atab==='bus'){
     if(!e.bus)body='<div class="card"><p style="margin:0">Für diesen Termin fährt kein Bus. Treffpunkt vor Ort.</p></div>';
@@ -337,10 +342,10 @@ function renderAdm(){
     const ins=S.members.filter(m=>sg(e.id,m.id)?.s==='an');
     body=`<section class="card"><table><tr><th>${plural(ins.length,'Person','Personen')} dabei</th><th class="n">${e.bus?'Bus':''}</th></tr>${ins.map(m=>{const x=sg(e.id,m.id);return `<tr><td>${esc(m.name)}${x.kids?` <small>+${plural(x.kids,'Kind','Kinder')}</small>`:''}<br><small>${GROUPS[m.group]}</small></td><td class="n" style="font-weight:500">${e.bus?(onBus(x)?'ab '+(Number(x.hin)+1):'<small>ohne</small>'):''}</td></tr>`}).join('')||'<tr><td>Noch niemand</td><td></td></tr>'}</table></section>`;
   }else{
-    const wl=waitList(e),off=S.members.filter(m=>sg(e.id,m.id)?.s==='angebot'),ab=S.members.filter(m=>sg(e.id,m.id)?.s==='ab'),none=S.members.filter(m=>!sg(e.id,m.id));
-    body=`<section class="card"><h2 style="font-size:20px">Warteliste</h2>${off.length?`<p class="small" style="margin:6px 0 0"><b>Platz angeboten, Antwort offen:</b> ${off.map(m=>esc(m.name)).join(', ')}</p>`:''}
+    const wl=waitList(e),off=S.members.filter(m=>sg(e.id,m.id)?.s==='angebot'),ab=absagen(e),none=S.members.filter(m=>!sg(e.id,m.id)&&!ab.some(a=>a.m===m));
+    body=`<section class="card"><h2 style="font-size:20px">Abgesagt (${ab.length})</h2><table class="cancels">${ab.map(({m,why,at})=>`<tr><td>${esc(m.name)}${why?`<br><small>${esc(why)}</small>`:''}${at?'<br><span class="tag warn">war angemeldet</span>':''}</td><td class="n">${at?`${leadTxt(e,at)}<br><small>${whenTxt(at)}</small>`:''}</td></tr>`).join('')||'<tr><td class="muted">Niemand</td></tr>'}</table></section>
+      <section class="card" style="margin-top:10px"><h2 style="font-size:20px">Warteliste</h2>${off.length?`<p class="small" style="margin:6px 0 0"><b>Platz angeboten, Antwort offen:</b> ${off.map(m=>esc(m.name)).join(', ')}</p>`:''}
       <table>${wl.map(([m,x],i)=>`<tr><td>${i+1}. ${esc(m.name)}${x.kids?` <small>+${plural(x.kids,'Kind','Kinder')}</small>`:''}</td><td class="n">${1+(x.kids||0)}</td></tr>`).join('')||'<tr><td class="muted">Niemand auf der Warteliste</td></tr>'}</table></section>
-      <section class="card" style="margin-top:10px"><h2 style="font-size:20px">Abgesagt (${ab.length})</h2><table>${ab.map(m=>{const w=sg(e.id,m.id).why;return `<tr><td>${esc(m.name)}${w?`<br><small>${esc(w)}</small>`:''}</td></tr>`}).join('')||'<tr><td class="muted">Niemand</td></tr>'}</table></section>
       <section class="card" style="margin-top:10px"><h2 style="font-size:20px">Noch keine Antwort (${none.length})</h2><p class="small" style="margin:6px 0 0">${none.map(m=>esc(m.name)).join(', ')||'Alle haben geantwortet.'}</p></section>`;
   }
   return `<header class="top dark"><button class="iconbtn" data-admback="1" aria-label="Zurück zur Verwaltung">${I.back}</button><div class="tt"><div class="eyebrow">Verwaltung</div><h1 style="font-size:24px">${DAYS[d.getDay()]} ${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}. · ${esc(e.title)}</h1></div>
@@ -535,7 +540,7 @@ document.addEventListener('click',evn=>{
   if(ds.really)return act(async()=>{await rpc('withdraw',{eid:Number(ds.really)});closeSheet();await reload();done={kind:'frei',id:ds.really};go('done')});
   if(ds.accept)return act(async()=>{await rpc('accept_offer',{eid:Number(ds.accept)});await reload();done={kind:'accept',id:ds.accept};offerId=null;go('done')}).then(()=>{if(view==='offer')reload()});
   if(ds.decline)return act(async()=>{await rpc('decline_offer',{eid:Number(ds.decline)});await reload();done={kind:'decline',id:ds.decline};offerId=null;go('done')});
-  if(ds.vt){vtab=ds.vt;if(ds.vt!=='neu')editing=null;render();if(vtab==='abm')loadCancels().catch(e=>{cancels={err:errText(e)}}).then(()=>{if(view==='verw'&&vtab==='abm')render()});return}
+  if(ds.vt){vtab=ds.vt;if(ds.vt!=='neu')editing=null;return render()}
   if(ds.adm){adm=ds.adm;atab='bus';return go('verw')}
   if(ds.admback){adm=null;return go('verw')}
   if(ds.at){atab=ds.at;return render()}
