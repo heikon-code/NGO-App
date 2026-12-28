@@ -190,7 +190,7 @@ function renderLogin(){
     <label class="l" for="rN">Vor- und Nachname</label><input class="inp" id="rN" required minlength="2" autocomplete="name">
     <label class="l" for="rG">Ich bin dabei als</label><select class="inp" id="rG">${Object.entries(GROUPS).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select>
     <label class="l" for="rP">Passwort wählen</label><input class="inp" id="rP" name="new-password" type="password" required minlength="8" autocomplete="new-password">
-    <p class="small muted" style="margin:6px 0 0">Mindestens 8 Zeichen. Dein Browser oder der Google Passwortmanager kann es speichern. Du kannst dich später auch ohne Passwort per Anmelde-Link anmelden.</p>
+    <p class="small muted" style="margin:6px 0 0">Mindestens 8 Zeichen. Dein Browser oder der Google Passwortmanager kann es speichern.</p>
     <label class="chk" style="margin-top:12px;align-items:flex-start"><input type="checkbox" id="rC" required style="margin-top:3px"> <span>Ich habe die <button type="button" class="link" data-legal="ds" style="padding:0;min-height:0">Datenschutzhinweise</button> gelesen und bin einverstanden, dass meine Angaben für die Busplanung gespeichert werden.</span></label>
     <button class="btn big" type="submit" style="margin-top:14px">Registrierung absenden</button></form>
     <div style="text-align:center;margin-top:8px"><button class="link" data-logout="1">Abbrechen</button></div>`);
@@ -208,7 +208,7 @@ function renderLogin(){
     <label class="l" for="pw">Passwort</label><input class="inp" id="pw" name="password" type="password" autocomplete="current-password">
     <p class="err" id="lErr" role="alert" style="margin:6px 0 0"></p>
     <button class="btn big" type="submit" style="margin-top:10px">Anmelden</button>
-    <div class="alt"><button class="link" type="button" data-linklogin="1">Ohne Passwort: Anmelde-Link schicken</button><button class="link" type="button" data-forgot="1">Passwort vergessen?</button></div></form>
+    <div class="alt"><button class="link" type="button" data-forgot="1">Passwort vergessen?</button></div></form>
     <div class="regbox">Noch kein Zugang? <button class="link" data-reg="1">Jetzt registrieren</button></div>`);
 }
 
@@ -484,7 +484,6 @@ document.addEventListener('click',evn=>{
   if(ds.legal)return legalSheet(ds.legal);
   if(ds.resend){authMode=null;return render()}
   if(ds.reg){authMode='reg1';render();return scrollTo(0,0)}
-  if(ds.linklogin)return sendLink('link');
   if(ds.forgot)return sendLink('forgot');
   if(ds.refresh)return act(reload);
   if(ds.logout)return act(async()=>{await sb.auth.signOut();authMode=null;view='termine';adm=null;await reload();scrollTo(0,0)});
@@ -549,7 +548,7 @@ document.addEventListener('keydown',evn=>{if(evn.key==='Escape'&&$('sheet').clas
 document.addEventListener('submit',evn=>{
   const f=evn.target;evn.preventDefault();
   if(f.id==='loginForm'){const em=$('mail').value.trim().toLowerCase(),pw=$('pw').value;authInfo=em;
-    if(!pw){$('lErr').textContent='Bitte Passwort eingeben oder einen Anmelde-Link schicken lassen.';return}
+    if(!pw){$('lErr').textContent='Bitte Passwort eingeben.';return}
     return act(async()=>{const {error}=await sb.auth.signInWithPassword({email:em,password:pw});if(error){$('lErr').textContent=errText(error);return}view='termine';await reload();scrollTo(0,0)})}
   if(f.id==='reg1Form'){const em=$('rE').value.trim().toLowerCase();authInfo=em;
     return act(async()=>{const {error}=await sb.auth.signInWithOtp({email:em,options:{shouldCreateUser:true,emailRedirectTo:APP_URL}});if(error)throw error;authMode='reg1sent';render();scrollTo(0,0)})}
@@ -575,7 +574,7 @@ async function boot(){
     if(event==='SIGNED_IN'&&booted)setTimeout(reload,0);
   });
   await reload();booted=true;render();
-  if(!session&&!down)checkDown().then(d=>{if(d&&d!=='offline'){down=d;render()}});
+  if(!session&&!down)checkDown().then(d=>{if(d==='pause'){down=d;render()}});
   setInterval(()=>{if(down&&document.visibilityState==='visible')reload()},60000);
   if(location.hash&&/access_token|error/.test(location.hash)){
     if(/error_description/.test(location.hash))toast('Der Link ist abgelaufen oder wurde schon benutzt. Bitte fordere einen neuen an.');

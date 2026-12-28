@@ -26,7 +26,7 @@
 
 ## Registrierung und Freischaltung (ergänzt 23.12.)
 - Registrierung in zwei Schritten: 1. E-Mail-Adresse eingeben, die App schickt einen Bestätigungs-Link. 2. Über den Link Name, Gruppe und Passwort ergänzen und den Datenschutzhinweisen zustimmen.
-- Anmeldung auf zwei Wegen, beide gleichwertig: E-Mail und Passwort (funktioniert mit Passwortmanagern wie dem von Google) oder Anmelde-Link per E-Mail ohne Passwort. Dazu "Passwort vergessen" per E-Mail-Link.
+- Anmeldung mit E-Mail und Passwort (funktioniert mit Passwortmanagern wie dem von Google). Dazu "Passwort vergessen" per E-Mail-Link. Den Anmelde-Link ohne Passwort gibt es nicht mehr (entschieden 28.12.), damit das Tageslimit für E-Mails nicht durch häufige Anmeldungen aufgebraucht wird.
 - Die App prüft bei jeder Anmeldung, ob die E-Mail registriert und freigeschaltet ist.
 - Bei jeder neuen Registrierung bekommt der Admin eine E-Mail. Vorerst ist das nur Heiko.
 - Erst nach der Freischaltung durch den Admin kann sich die Person anmelden.

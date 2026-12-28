@@ -404,7 +404,7 @@ begin
     if exists (select 1 from public.member_list m where m.email = lower(p.email)) then
       update public.profiles set status = 'aktiv' where id = auth.uid();
       perform public.send_mail(p.email, 'Dein Zugang ist freigeschaltet',
-        '<h2>Willkommen, ' || public.html_esc(trim(p_name)) || '!</h2><p>Dein Zugang zur App der Narrengilde Oberried ist freigeschaltet. Du kannst dich jetzt mit deinem Passwort oder einem Anmelde-Link anmelden.</p>');
+        '<h2>Willkommen, ' || public.html_esc(trim(p_name)) || '!</h2><p>Dein Zugang zur App der Narrengilde Oberried ist freigeschaltet. Du kannst dich jetzt mit deiner E-Mail-Adresse und deinem Passwort anmelden.</p>');
       return;
     end if;
     for a in select email from public.profiles where status = 'aktiv' and approver loop
@@ -427,7 +427,7 @@ begin
   returning * into p;
   if not found then raise exception 'nicht_gefunden'; end if;
   perform public.send_mail(p.email, 'Dein Zugang ist freigeschaltet',
-    '<h2>Willkommen, ' || public.html_esc(p.name) || '!</h2><p>Dein Zugang zur App der Narrengilde Oberried ist freigeschaltet. Du kannst dich jetzt mit deinem Passwort oder einem Anmelde-Link anmelden.</p>');
+    '<h2>Willkommen, ' || public.html_esc(p.name) || '!</h2><p>Dein Zugang zur App der Narrengilde Oberried ist freigeschaltet. Du kannst dich jetzt mit deiner E-Mail-Adresse und deinem Passwort anmelden.</p>');
 end;
 $$;
 
@@ -522,7 +522,7 @@ begin
              and exists (select 1 from public.member_list m where m.email = lower(pr.email))
            returning pr.* loop
     perform public.send_mail(p.email, 'Dein Zugang ist freigeschaltet',
-      '<h2>Willkommen, ' || public.html_esc(p.name) || '!</h2><p>Dein Zugang zur App der Narrengilde Oberried ist freigeschaltet. Du kannst dich jetzt mit deinem Passwort oder einem Anmelde-Link anmelden.</p>');
+      '<h2>Willkommen, ' || public.html_esc(p.name) || '!</h2><p>Dein Zugang zur App der Narrengilde Oberried ist freigeschaltet. Du kannst dich jetzt mit deiner E-Mail-Adresse und deinem Passwort anmelden.</p>');
     n := n + 1;
   end loop;
   return n;
