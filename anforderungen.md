@@ -40,6 +40,11 @@
 - Der Quellcode (Repository) ist nicht öffentlich.
 - Das passt nicht zu GitHub Pages im kostenlosen Tarif (dort muss das Repository öffentlich sein). Die Wahl des Hosters ist deshalb wieder offen (Vorschlag: Cloudflare Pages).
 
+## Liste der Abmeldungen (ergänzt 28.12.)
+- Unter Verwaltung, Abmeldungen sehen nur Admins, welche Mitglieder angemeldet waren und sich wieder abgemeldet haben, mit Termin und Zeitpunkt. Wer von Anfang an abgesagt hat, steht nicht darin. Weitere Auswertungen gibt es bewusst nicht.
+- Im Termin selbst zeigt der Reiter "Absagen" alle Absagen mit Anzahl. Admins sehen dort zusätzlich, wer vorher angemeldet war und wann die Abmeldung kam.
+- Gespeichert wird pro Mitglied und Termin höchstens ein Eintrag mit dem Zeitpunkt. Meldet sich die Person wieder an, verschwindet er. Gelöscht wird nach der Saison zusammen mit den Anmeldungen.
+
 ## Noch offen
 - Pflichttermine: Muss man bei einer Absage einen Grund angeben?
 - Gruppen: Sollen Hästräger und Guggis nur die Termine sehen, die für sie gelten?

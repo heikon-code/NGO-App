@@ -80,6 +80,15 @@ create table if not exists public.signups (
 );
 create index if not exists signups_user_idx on public.signups (user_id);
 
+-- Wer angemeldet war und sich wieder abgemeldet hat (Liste für Admins).
+-- Höchstens ein Eintrag pro Mitglied und Termin. Wer sich wieder anmeldet, dessen Eintrag verschwindet.
+create table if not exists public.cancellations (
+  event_id     bigint not null references public.events (id) on delete cascade,
+  user_id      uuid   not null references public.profiles (id) on delete cascade,
+  cancelled_at timestamptz not null default now(),
+  primary key (event_id, user_id)
+);
+
 -- ------------------------------------------------------------
 -- Hilfsfunktionen für die Zugriffsregeln
 -- ------------------------------------------------------------
@@ -329,6 +338,28 @@ begin
 end;
 $$;
 
+-- Hält fest, wann jemand eine Zusage zurückgenommen hat (Absage oder Antwort gelöscht)
+create or replace function public.track_cancellation() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_op <> 'DELETE' and new.status <> 'ab' then
+    delete from public.cancellations where event_id = new.event_id and user_id = new.user_id;
+  elsif tg_op <> 'INSERT' and old.status = 'an' then
+    -- Nicht zählen: gelöschte Termine oder Konten und das Aufräumen vergangener Termine
+    if exists (select 1 from public.events where id = old.event_id
+               and date >= (now() at time zone 'Europe/Berlin')::date)
+       and exists (select 1 from public.profiles where id = old.user_id) then
+      insert into public.cancellations (event_id, user_id) values (old.event_id, old.user_id)
+        on conflict (event_id, user_id) do update set cancelled_at = now();
+    end if;
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists signups_track_cancellation on public.signups;
+create trigger signups_track_cancellation after insert or update or delete on public.signups
+  for each row execute function public.track_cancellation();
+
 -- Nicht angenommene Angebote nach 24 Stunden weitergeben (läuft alle 10 Minuten)
 create or replace function public.expire_offers() returns void
 language plpgsql security definer set search_path = '' as $$
@@ -494,6 +525,7 @@ begin
   if not public.me_approver() then raise exception 'keine_berechtigung'; end if;
   delete from public.signups s using public.events e where e.id = s.event_id and e.date < before;
   get diagnostics n = row_count;
+  delete from public.cancellations c using public.events e where e.id = c.event_id and e.date < before;
   return n;
 end;
 $$;
@@ -567,17 +599,20 @@ alter table public.profiles enable row level security;
 alter table public.events   enable row level security;
 alter table public.signups  enable row level security;
 alter table public.member_list enable row level security;
+alter table public.cancellations enable row level security;
 
 revoke all on public.settings from anon, authenticated;
 revoke all on public.profiles from anon, authenticated;
 revoke all on public.events   from anon, authenticated;
 revoke all on public.signups  from anon, authenticated;
 revoke all on public.member_list from anon, authenticated;
+revoke all on public.cancellations from anon, authenticated;
 
 grant select on public.profiles to authenticated;
 grant update (notify_email) on public.profiles to authenticated;
 grant select, insert, update, delete on public.events to authenticated;
 grant select on public.signups to authenticated;
+grant select on public.cancellations to authenticated;
 
 drop policy if exists profiles_select on public.profiles;
 create policy profiles_select on public.profiles for select to authenticated
@@ -598,6 +633,11 @@ create policy events_delete on public.events for delete to authenticated using (
 drop policy if exists signups_select on public.signups;
 create policy signups_select on public.signups for select to authenticated
   using (user_id = auth.uid() or public.me_resp());
+
+-- Abmeldungen: nur Admins. Jedes Mitglied darf die eigenen Einträge abrufen (Auskunftsrecht)
+drop policy if exists cancellations_select on public.cancellations;
+create policy cancellations_select on public.cancellations for select to authenticated
+  using (user_id = auth.uid() or public.me_approver());
 
 -- Funktionen: nur angemeldete Nutzer dürfen sie aufrufen, interne gar nicht
 revoke execute on all functions in schema public from public, anon;

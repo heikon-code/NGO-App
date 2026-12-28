@@ -50,7 +50,8 @@ async function loadAll(){
     fetchAll(()=>sb.from('signups').select('*').order('event_id').order('user_id')),
     sb.rpc('event_stats'),
     (resp||appr)?fetchAll(()=>sb.from('profiles').select('*').order('name').order('id')):Promise.resolve({data:[pr.data]}),
-    appr?sb.rpc('member_list_count'):Promise.resolve({data:null})]);
+    appr?sb.rpc('member_list_count'):Promise.resolve({data:null}),
+    appr?loadCancels():null]);
   for(const r of [evs,sus,st,mem,ml])if(r.error)throw r.error;
   S.mlist=ml.data;
   S.events=evs.data.map(mapEvent);
@@ -60,6 +61,12 @@ async function loadAll(){
   S.members=all.filter(m=>m.status==='aktiv');
   S.pending=all.filter(m=>m.status==='offen'&&m.name);
   S.me=uid;
+}
+// Abmeldungen nach einer Zusage: nur für Admins. Fehlt die Tabelle noch, läuft der Rest der App normal weiter
+async function loadCancels(){
+  const {data,error}=await fetchAll(()=>sb.from('cancellations').select('*').order('event_id').order('user_id'));
+  if(error){console.error(error);cancels={err:/^(42P01|PGRST205)$/.test(error.code||'')?'setup':errText(error)};return}
+  cancels={rows:data.map(r=>({e:String(r.event_id),m:r.user_id,at:Date.parse(r.cancelled_at)}))};
 }
 // Ist der Server pausiert (Gratis-Tarif nach 7 Tagen ohne Zugriffe) oder gestört? Nicht verwechseln mit fehlendem Internet beim Mitglied
 async function checkDown(){
@@ -75,7 +82,7 @@ function renderDown(){const m=new Date().getMonth()+1,off=m>=4&&m<=10;
   :`<h2 style="font-size:26px">Gerade nicht erreichbar</h2><p style="margin:6px 0 0">Die App erreicht ihren Server im Moment nicht. Das liegt nicht an deinem Handy. Bitte versuch es in ein paar Minuten noch einmal.${off?' Außerhalb der Fasnachtssaison macht die App auch Sommerpause.':''}</p><button class="btn big" data-refresh="1" style="margin-top:16px">Neu laden</button>`)}
 
 // Ansicht
-let view='termine',filter='alle',vtab='termine',adm=null,atab='bus',editing=null,done=null,offerId=null,msearch='',bk=null;
+let view='termine',filter='alle',vtab='termine',adm=null,atab='bus',editing=null,done=null,offerId=null,msearch='',bk=null,cancels=null;
 const $=id=>document.getElementById(id);
 const me=()=>S.members.find(m=>m.id===S.me);
 const isResp=()=>me()?.role==='verantwortlich';
@@ -99,7 +106,7 @@ const waitList=e=>S.members.map(m=>[m,sg(e.id,m.id)]).filter(([,x])=>x?.s==='war
 const waitPos=(e,mid)=>isResp()?waitList(e).findIndex(([m])=>m.id===mid)+1:(S.stats[e.id]?.my_wait_pos||0);
 function tally(e){
   if(!isResp()){const s=S.stats[e.id]||{};const an=s.an||0,ab=s.ab||0,wait=s.warte||0,offer=s.angebot||0,bus=s.bus||0;return{an,ab,kids:s.kids||0,bus,wait,offer,ohne:an-bus,open:Math.max(0,(s.members||0)-an-ab-wait-offer)}}
-  let an=0,ab=0,kids=0,bus=0,wait=0,offer=0;S.members.forEach(m=>{const x=sg(e.id,m.id);if(!x)return;if(x.s==='an'){an++;kids+=x.kids||0;if(onBus(x))bus++}else if(x.s==='ab')ab++;else if(x.s==='warte')wait++;else if(x.s==='angebot')offer++});return{an,ab,kids,bus,wait,offer,ohne:an-bus,open:S.members.length-an-ab-wait-offer}}
+  let an=0,ab=0,kids=0,bus=0,wait=0,offer=0;S.members.forEach(m=>{const x=sg(e.id,m.id);if(!x)return;if(x.s==='an'){an++;kids+=x.kids||0;if(onBus(x))bus++}else if(x.s==='ab')ab++;else if(x.s==='warte')wait++;else if(x.s==='angebot')offer++});return{an,ab,kids,bus,wait,offer,ohne:an-bus,open:S.members.length-an-ab-wait-offer-absagen(e).filter(a=>!sg(e.id,a.m.id)).length}}
 
 function addMin(t,min){if(!t)return'';const[h,m]=t.split(':').map(Number);let x=(h*60+m+min+1440)%1440;return String(Math.floor(x/60)).padStart(2,'0')+':'+String(x%60).padStart(2,'0')}
 const stopTime=(e,fahrt,i)=>addMin(times(e.hin)[fahrt]||times(e.hin)[0]||'',HIN_OFF[i]);
@@ -240,7 +247,7 @@ function renderProfil(){const m=me();
   <div class="card"><h2>Passwort</h2><form id="pwForm"><input type="email" name="username" autocomplete="username" value="${esc(m.email)}" hidden>
   <label class="l" for="cP">Neues Passwort</label><input class="inp" id="cP" name="new-password" type="password" minlength="8" required autocomplete="new-password">
   <button class="btn sec" type="submit" style="margin-top:10px">Passwort ändern</button></form></div>
-  <div class="card"><h2>Deine Daten</h2><p class="small" style="margin:6px 0 0">Gespeichert werden nur Name, E-Mail, Gruppe, Rolle und deine Anmeldungen (Bus, Haltestelle, Anzahl Kinder). Keine Werbung, kein Tracking.</p>
+  <div class="card"><h2>Deine Daten</h2><p class="small" style="margin:6px 0 0">Gespeichert werden nur Name, E-Mail, Gruppe, Rolle und deine Anmeldungen (Bus, Haltestelle, Anzahl Kinder) und bei Abmeldungen der Zeitpunkt. Keine Werbung, kein Tracking.</p>
   <div class="row" style="margin-top:12px"><button class="btn sec sm" data-legal="ds">Datenschutz</button><button class="btn sec sm" data-legal="imp">Impressum</button></div></div>
   <div class="stack" style="margin-top:6px"><button class="btn sec" data-logout="1">Abmelden</button><button class="btn ghost" data-delme="1">Konto löschen</button></div></div>`;
 }
@@ -293,13 +300,30 @@ function renderOffer(){
 function renderVerw(){
   if(!isResp()){view='termine';return renderTermine()}
   if(adm)return renderAdm();
-  const seg=`<div class="seg light" style="margin-top:14px">${[['termine','Termine'],['neu',editing?'Bearbeiten':'Neuer Termin'],['mitglieder','Mitglieder'+(S.pending.length?` <i class="cnt">${S.pending.length}</i>`:'')]].map(([k,l])=>`<button data-vt="${k}" aria-pressed="${vtab===k}">${l}</button>`).join('')}</div>`;
+  const seg=`<div class="seg light vt" style="margin-top:14px">${[['termine','Termine'],['neu',editing?'Bearbeiten':'Neuer Termin'],['mitglieder','Mitglieder'+(S.pending.length?` <i class="cnt">${S.pending.length}</i>`:'')],...(me().approver?[['abm','Abmeldungen']]:[])].map(([k,l])=>`<button data-vt="${k}" aria-pressed="${vtab===k}">${l}</button>`).join('')}</div>`;
   let body;
   if(vtab==='neu')body=renderForm(editing&&ev(editing));
   else if(vtab==='mitglieder')body=renderMitglieder();
+  else if(vtab==='abm'&&me().approver)body=renderCancels();
   else body=weeks(S.events).map(([k,evs])=>{const n=weekNo(k);return `<div class="wk"><h2>${n?n+'. Wochenende':'Dezember'}</h2><span>${rangeTxt(evs)}</span></div>`+evs.map(e=>{const t=tally(e);
     return `<button class="arow" data-adm="${e.id}">${dateBox(e)}<div class="bd"><h3>${esc(e.title)}</h3><div class="small muted">${e.bus?`Bus ${used(e)}/${e.seats}`:'Kein Bus'} · ${t.an} dabei${t.wait?' · '+t.wait+' Warteliste':''} · ${t.open} offen</div></div>${I.chev}</button>`}).join('')}).join('');
   return `${header()}<div class="pad"><div class="wk"><h2>Verwaltung</h2><span>nur für Verantwortliche</span></div>${seg}${body}</div>`;
+}
+// Abstand zwischen Abmeldung und erster Abfahrt (ohne Bus: Beginn, sonst 12 Uhr)
+function leadTxt(e,at){const [h,m]=((e.bus&&times(e.hin)[0])||e.time||'12:00').split(':').map(Number),d=pd(e.date);d.setHours(h||0,m||0);
+  const l=Math.floor((d-at)/6e4);return l<0?'nach dem Start':l<60?l+' Min. vorher':l<2880?Math.floor(l/60)+' Std. vorher':Math.floor(l/1440)+' Tage vorher'}
+const whenTxt=t=>{const d=new Date(t);return `${d.getDate()}. ${MON[d.getMonth()]}, ${String(d.getHours()).padStart(2,'0')}.${String(d.getMinutes()).padStart(2,'0')} Uhr`};
+// Absagen eines Termins. Admins sehen auch, wer vorher angemeldet war, selbst wenn die Antwort ganz zurückgenommen wurde
+function absagen(e){
+  const c=new Map();if(me()?.approver)(cancels?.rows||[]).forEach(r=>{if(r.e===e.id)c.set(r.m,r.at)});
+  return S.members.filter(m=>sg(e.id,m.id)?.s==='ab'||c.has(m.id)).map(m=>({m,why:sg(e.id,m.id)?.why||'',at:c.get(m.id)})).sort((a,b)=>(b.at||0)-(a.at||0)||a.m.name.localeCompare(b.m.name))}
+function renderCancels(){
+  if(!cancels)return '<p class="empty">Lädt …</p>';
+  if(cancels.err)return `<div class="card"><h2>Abmeldungen</h2><p class="small" style="margin:6px 0 0">${cancels.err==='setup'?'Diese Liste ist in der Datenbank noch nicht eingerichtet. Bitte die aktuelle Datei <b>supabase/schema.sql</b> einmal im SQL Editor von Supabase ausführen.':esc(cancels.err)}</p></div>`;
+  const rows=cancels.rows.map(r=>({...r,e:ev(r.e),m:S.members.find(m=>m.id===r.m)})).filter(r=>r.e&&r.m).sort((a,b)=>b.at-a.at);
+  return `<section class="card"><h2>Abmeldungen (${rows.length})</h2><p class="small muted" style="margin:2px 0 0">Mitglieder, die angemeldet waren und sich wieder abgemeldet haben. Neueste zuerst.</p>
+  ${rows.length?`<table class="cancels">${rows.map(r=>`<tr><td><b>${esc(r.m.name)}</b><br>${esc(r.e.title)}<br><small>${dateLong(r.e)}</small></td><td class="n">${leadTxt(r.e,r.at)}<br><small>${whenTxt(r.at)}</small></td></tr>`).join('')}</table>`:'<p class="empty" style="padding:20px 0">Bisher hat sich niemand wieder abgemeldet.</p>'}</section>
+  <p class="demo">Wer sich wieder anmeldet, verschwindet aus der Liste. Diese Seite sehen nur Admins.</p>`;
 }
 function stopCounts(e){const ups=HIN.map(()=>0),downs=RUECK.map(()=>0);let noRet=0;
   S.members.forEach(m=>{const x=sg(e.id,m.id);if(!onBus(x))return;const n=1+(x.kids||0);ups[x.hin]+=n;if(x.rueck!==''&&x.rueck!=null)downs[x.rueck]+=n;else noRet+=n});return{ups,downs,noRet}}
@@ -307,7 +331,7 @@ function renderAdm(){
   const e=ev(adm);if(!e){adm=null;return renderVerw()}
   const t=tally(e),d=pd(e.date),h=times(e.hin),r=times(e.rueck);
   const tiles=`<div class="tiles"><div class="t-bus"><b>${e.bus?used(e)+'/'+e.seats:t.an}</b><span>${e.bus?'Bus':'dabei'}</span></div><div class="t-wait"><b>${t.wait+t.offer}</b><span>Warteliste</span></div><div><b>${e.bus?t.ohne:t.kids}</b><span>${e.bus?'ohne Bus':'Kinder'}</span></div><div><b>${t.open}</b><span>offen</span></div></div>`;
-  const tabs=`<div class="seg light" style="margin-top:14px">${[['bus','Busplan'],['teil','Teilnehmer'],['abs','Absagen']].map(([k,l])=>`<button data-at="${k}" aria-pressed="${atab===k}">${l}</button>`).join('')}</div>`;
+  const tabs=`<div class="seg light" style="margin-top:14px">${[['bus','Busplan'],['teil','Teilnehmer'],['abs',absagen(e).length?`Absagen (${absagen(e).length})`:'Absagen']].map(([k,l])=>`<button data-at="${k}" aria-pressed="${atab===k}">${l}</button>`).join('')}</div>`;
   let body='';
   if(atab==='bus'){
     if(!e.bus)body='<div class="card"><p style="margin:0">Für diesen Termin fährt kein Bus. Treffpunkt vor Ort.</p></div>';
@@ -318,10 +342,10 @@ function renderAdm(){
     const ins=S.members.filter(m=>sg(e.id,m.id)?.s==='an');
     body=`<section class="card"><table><tr><th>${plural(ins.length,'Person','Personen')} dabei</th><th class="n">${e.bus?'Bus':''}</th></tr>${ins.map(m=>{const x=sg(e.id,m.id);return `<tr><td>${esc(m.name)}${x.kids?` <small>+${plural(x.kids,'Kind','Kinder')}</small>`:''}<br><small>${GROUPS[m.group]}</small></td><td class="n" style="font-weight:500">${e.bus?(onBus(x)?'ab '+(Number(x.hin)+1):'<small>ohne</small>'):''}</td></tr>`}).join('')||'<tr><td>Noch niemand</td><td></td></tr>'}</table></section>`;
   }else{
-    const wl=waitList(e),off=S.members.filter(m=>sg(e.id,m.id)?.s==='angebot'),ab=S.members.filter(m=>sg(e.id,m.id)?.s==='ab'),none=S.members.filter(m=>!sg(e.id,m.id));
-    body=`<section class="card"><h2 style="font-size:20px">Warteliste</h2>${off.length?`<p class="small" style="margin:6px 0 0"><b>Platz angeboten, Antwort offen:</b> ${off.map(m=>esc(m.name)).join(', ')}</p>`:''}
+    const wl=waitList(e),off=S.members.filter(m=>sg(e.id,m.id)?.s==='angebot'),ab=absagen(e),none=S.members.filter(m=>!sg(e.id,m.id)&&!ab.some(a=>a.m===m));
+    body=`<section class="card"><h2 style="font-size:20px">Abgesagt (${ab.length})</h2><table class="cancels">${ab.map(({m,why,at})=>`<tr><td>${esc(m.name)}${why?`<br><small>${esc(why)}</small>`:''}${at?'<br><span class="tag warn">war angemeldet</span>':''}</td><td class="n">${at?`${leadTxt(e,at)}<br><small>${whenTxt(at)}</small>`:''}</td></tr>`).join('')||'<tr><td class="muted">Niemand</td></tr>'}</table></section>
+      <section class="card" style="margin-top:10px"><h2 style="font-size:20px">Warteliste</h2>${off.length?`<p class="small" style="margin:6px 0 0"><b>Platz angeboten, Antwort offen:</b> ${off.map(m=>esc(m.name)).join(', ')}</p>`:''}
       <table>${wl.map(([m,x],i)=>`<tr><td>${i+1}. ${esc(m.name)}${x.kids?` <small>+${plural(x.kids,'Kind','Kinder')}</small>`:''}</td><td class="n">${1+(x.kids||0)}</td></tr>`).join('')||'<tr><td class="muted">Niemand auf der Warteliste</td></tr>'}</table></section>
-      <section class="card" style="margin-top:10px"><h2 style="font-size:20px">Abgesagt (${ab.length})</h2><table>${ab.map(m=>{const w=sg(e.id,m.id).why;return `<tr><td>${esc(m.name)}${w?`<br><small>${esc(w)}</small>`:''}</td></tr>`}).join('')||'<tr><td class="muted">Niemand</td></tr>'}</table></section>
       <section class="card" style="margin-top:10px"><h2 style="font-size:20px">Noch keine Antwort (${none.length})</h2><p class="small" style="margin:6px 0 0">${none.map(m=>esc(m.name)).join(', ')||'Alle haben geantwortet.'}</p></section>`;
   }
   return `<header class="top dark"><button class="iconbtn" data-admback="1" aria-label="Zurück zur Verwaltung">${I.back}</button><div class="tt"><div class="eyebrow">Verwaltung</div><h1 style="font-size:24px">${DAYS[d.getDay()]} ${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}. · ${esc(e.title)}</h1></div>
@@ -455,11 +479,12 @@ function copyList(id){
 function legalSheet(k){const v=CFG.verein||{};
   const ds=`<p><b>Verantwortlich:</b> ${esc(v.name||'Narrengilde Oberried 1949 e.V.')}${v.adresse?', '+esc(v.adresse):''}${v.kontakt?'<br>Kontakt: '+esc(v.kontakt):''}</p>
   <p><b>Was wir speichern:</b> Name, E-Mail-Adresse, Gruppe (Häs, Guggi, passiv), Rolle in der App, deine Zu- und Absagen mit Haltestelle, Fahrt und Anzahl der mitfahrenden Kinder (ohne Namen) sowie den Zeitpunkt deiner Zustimmung.</p>
+  <p><b>Abmeldungen:</b> Warst du angemeldet und meldest dich wieder ab, speichern wir zusätzlich den Zeitpunkt. Die Admins sehen in einer Liste, wer sich von welchem Termin wieder abgemeldet hat, um die Fahrten besser planen zu können (berechtigtes Interesse, Art. 6 Abs. 1 lit. f DSGVO). Meldest du dich wieder an, wird der Eintrag gelöscht. Du kannst dem widersprechen, wende dich dazu an den Verein.</p>
   <p><b>Wozu:</b> Organisation der Fahrten und Veranstaltungen des Vereins (Art. 6 Abs. 1 lit. b und f DSGVO, Mitgliedschaft und berechtigtes Interesse an der Busplanung) und auf Grundlage deiner Einwilligung (Art. 6 Abs. 1 lit. a DSGVO).</p>
   <p><b>Freischaltung:</b> Bei der Registrierung gleichen wir deine bestätigte E-Mail-Adresse mit der Mitgliederliste des Vereins (Vorname, Nachname, E-Mail) ab. Stimmt sie überein, wirst du automatisch freigeschaltet, sonst prüft ein Admin deine Registrierung. Die Liste sehen nur die Admins.</p>
-  <p><b>Wer sieht was:</b> Mitglieder sehen nur Anzahlen. Namen der Teilnehmenden sehen nur die Verantwortlichen des Vereins.</p>
+  <p><b>Wer sieht was:</b> Mitglieder sehen nur Anzahlen. Namen der Teilnehmenden sehen nur die Verantwortlichen des Vereins. Die Liste der Abmeldungen sehen nur die Admins.</p>
   <p><b>Dienstleister:</b> Datenbank und Anmeldung bei Supabase (Server in Frankfurt, EU), E-Mail-Versand über Brevo (EU). Mit beiden besteht ein Vertrag zur Auftragsverarbeitung. Die App-Dateien werden über ${esc(v.hoster||'GitHub Pages')} ausgeliefert, dabei wird technisch bedingt deine IP-Adresse verarbeitet. Kein Tracking, keine Werbung, keine Schriften oder Bilder von fremden Servern.</p>
-  <p><b>Speicherdauer:</b> Anmeldungen werden nach der Saison gelöscht, dein Konto, bis du es löschst oder austrittst.</p>
+  <p><b>Speicherdauer:</b> Anmeldungen und die Liste der Abmeldungen werden nach der Saison gelöscht, dein Konto, bis du es löschst oder austrittst.</p>
   <p><b>Deine Rechte:</b> Auskunft, Berichtigung, Löschung, Einschränkung, Widerspruch, Datenübertragbarkeit und Widerruf deiner Einwilligung. Dein Konto kannst du jederzeit selbst unter Profil löschen. Du kannst dich bei einer Datenschutz-Aufsichtsbehörde beschweren, z. B. beim Landesbeauftragten für Datenschutz Baden-Württemberg.</p>
   <p class="small muted">Vorlage, bitte vom Vorstand prüfen lassen.</p>`;
   const imp=`<p>${esc(v.name||'Narrengilde Oberried 1949 e.V.')}${v.adresse?'<br>'+esc(v.adresse):''}</p>${v.vertreten?`<p>Vertreten durch: ${esc(v.vertreten)}</p>`:''}${v.register?`<p>${esc(v.register)}</p>`:''}${v.kontakt?`<p>Kontakt: ${esc(v.kontakt)}</p>`:''}${!v.adresse?'<p class="small muted">Anschrift, Vorstand und Vereinsregister werden in js/config.js ergänzt.</p>':''}`;
