@@ -20,7 +20,9 @@ create table if not exists public.settings (
 insert into public.settings (key, value) values
   ('app_url',      'https://heikon-code.github.io/NGO-App/'),
   ('sender_email', ''),
-  ('sender_name',  'Narrengilde Oberried')
+  ('sender_name',  'Narrengilde Oberried'),
+  -- Feste Haltestellen, gleiche Reihenfolge wie in js/config.js (für E-Mail-Texte und die Prüfung der Auswahl)
+  ('haltestellen', '{"hin":["Grundschule, Oberried","Weilersbacher Weg, Oberried","Sonne, Kirchzarten"],"rueck":["Kreisverkehr, Zarten","Grundschule, Kirchzarten","Weilersbacher Weg, Oberried","Grundschule, Oberried"]}')
 on conflict (key) do nothing;
 
 -- Profile der Mitglieder (eines pro Konto)
@@ -80,6 +82,34 @@ create table if not exists public.signups (
   updated_at timestamptz not null default now(),
   primary key (event_id, user_id)
 );
+
+-- Zusätzliche Haltestellen pro Termin: [{"name":"Parkplatz Stegen","min":-20,"off":false}, ...]
+-- min = Minuten relativ zur Abfahrtszeit, off = ausgeblendet. Nummer = Anzahl fester Haltestellen + Position (Hin- und Rückfahrt).
+-- Einträge werden nie gelöscht, nur ausgeblendet, damit die Nummern bestehender Buchungen stimmen.
+alter table public.events add column if not exists stops jsonb not null default '[]'::jsonb;
+alter table public.events drop constraint if exists events_stops_check;
+alter table public.events add constraint events_stops_check check (jsonb_typeof(stops) = 'array' and jsonb_array_length(stops) <= 8);
+alter table public.signups drop constraint if exists signups_hin_check;
+alter table public.signups add constraint signups_hin_check check (hin between 0 and 19);
+alter table public.signups drop constraint if exists signups_rueck_check;
+alter table public.signups add constraint signups_rueck_check check (rueck between 0 and 19);
+
+-- Name einer Haltestelle (kind 'hin' oder 'rueck'), null wenn unbekannt
+create or replace function public.stop_name(p_stops jsonb, kind text, i int) returns text
+language sql stable security definer set search_path = '' as $$
+  with d as (select coalesce((value::jsonb) -> kind, '[]'::jsonb) l from public.settings where key = 'haltestellen')
+  select case when i is null then null
+    when i < jsonb_array_length(coalesce((select l from d), '[]'::jsonb)) then (select l from d) ->> i
+    else p_stops -> (i - jsonb_array_length(coalesce((select l from d), '[]'::jsonb))) ->> 'name' end;
+$$;
+
+-- Ist die Haltestelle für neue Buchungen wählbar?
+create or replace function public.stop_ok(p_stops jsonb, kind text, i int) returns boolean
+language sql stable security definer set search_path = '' as $$
+  with n as (select coalesce((select jsonb_array_length(coalesce((value::jsonb) -> kind, '[]'::jsonb)) from public.settings where key = 'haltestellen'), 0) n)
+  select i >= 0 and (i < (select n from n)
+    or (p_stops -> (i - (select n from n)) is not null and not coalesce((p_stops -> (i - (select n from n)) ->> 'off')::boolean, false)));
+$$;
 create index if not exists signups_user_idx on public.signups (user_id);
 
 -- Wer angemeldet war und sich wieder abgemeldet hat (Liste für Admins).
@@ -229,8 +259,9 @@ begin
       '<h2>Du stehst auf der Warteliste</h2><p>Der Bus für <b>' || h || '</b> ist voll. Wird ein Platz frei, bekommst du eine E-Mail und hast 24 Stunden Zeit, ihn anzunehmen.</p>');
   else
     perform public.send_mail(p.email, 'Busplatz gebucht: ' || e.title,
-      '<h2>Dein Platz im Bus ist gesichert</h2><p><b>' || h || '</b><br>Einstieg: Haltestelle ' || (s.hin + 1)
-      || coalesce('<br>Rückfahrt bis Haltestelle ' || (s.rueck + 1), '<br>Ohne Rückfahrt')
+      '<h2>Dein Platz im Bus ist gesichert</h2><p><b>' || h || '</b><br>Einstieg: ' || public.html_esc(coalesce(public.stop_name(e.stops, 'hin', s.hin), 'Haltestelle ' || (s.hin + 1)))
+      || case when s.rueck is null then '<br>Ohne Rückfahrt'
+         else '<br>Rückfahrt bis ' || public.html_esc(coalesce(public.stop_name(e.stops, 'rueck', s.rueck), 'Haltestelle ' || (s.rueck + 1))) end
       || case when s.kids > 0 then '<br>Mit ' || s.kids || case when s.kids = 1 then ' Kind' else ' Kindern' end else '' end
       || '</p><p>Kannst du doch nicht? Bitte melde dich in der App ab, dann rückt jemand von der Warteliste nach.</p>');
   end if;
@@ -282,6 +313,10 @@ begin
   elsif mode = 'bus' then
     if not e.bus then raise exception 'kein_bus'; end if;
     if p_hin is null then raise exception 'haltestelle_fehlt'; end if;
+    if not (public.stop_ok(e.stops, 'hin', p_hin) or (had_old and old.hin = p_hin))
+       or (p_rueck is not null and not (public.stop_ok(e.stops, 'rueck', p_rueck) or (had_old and old.rueck = p_rueck))) then
+      raise exception 'haltestelle_unbekannt';
+    end if;
     need := 1 + kids;
     fr := e.seats - public.seats_used(eid, uid);
     holds_old := had_old and ((old.status = 'an' and old.hin is not null) or old.status = 'angebot');
@@ -392,6 +427,23 @@ begin
 end;
 $$;
 drop trigger if exists events_seats_changed on public.events;
+-- Haltestellen mit Buchungen dürfen nicht verschwinden oder ausgeblendet werden
+create or replace function public.events_check_stops() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.stops is distinct from old.stops and exists (
+    select 1 from public.signups s where s.event_id = new.id and s.status in ('an','warte','angebot')
+      and ((s.hin is not null and public.stop_name(old.stops,'hin',s.hin) is not null and not public.stop_ok(new.stops,'hin',s.hin))
+        or (s.rueck is not null and public.stop_name(old.stops,'rueck',s.rueck) is not null and not public.stop_ok(new.stops,'rueck',s.rueck)))) then
+    raise exception 'haltestelle_belegt';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists events_stops_check on public.events;
+create trigger events_stops_check before update on public.events
+  for each row execute function public.events_check_stops();
+
 create trigger events_seats_changed after update on public.events
   for each row execute function public.events_after_update();
 
@@ -669,6 +721,7 @@ grant execute on function public.member_list_import(jsonb, boolean) to authentic
 grant execute on function public.member_list_count() to authenticated;
 grant execute on function public.member_list_clear() to authenticated;
 revoke execute on function public.approve_listed() from authenticated;
+revoke execute on function public.events_check_stops() from authenticated;
 revoke execute on function public.send_mail(text, text, text) from authenticated;
 revoke execute on function public.promote(bigint) from authenticated;
 revoke execute on function public.expire_offers() from authenticated;

@@ -54,3 +54,8 @@
 - Gibt es einen Anmeldeschluss, z. B. für die Busbestellung?
 - Hosting: Haben wir Zugang zum Webspace der Vereinswebsite?
 - Was war mit "Desweiteren wird, …" gemeint?
+
+## Zusätzliche Haltestellen pro Termin (ergänzt 28.12.)
+- Beim Anlegen oder Bearbeiten eines Termins können Verantwortliche zusätzliche Haltestellen ergänzen (Name und Abfahrt in Minuten vor oder nach der Abfahrtszeit). Sie gelten für Hin- und Rückfahrt dieses Termins.
+- Die festen Haltestellen bleiben wie bisher. Zusätzliche Haltestellen werden nie gelöscht, nur ausgeblendet. Ausblenden geht erst, wenn niemand mehr dort gebucht ist (prüft auch die Datenbank).
+- Buslisten, kopierte Listen, Bestätigungsseite und Bestätigungs-E-Mail zeigen die Namen der Haltestellen.
