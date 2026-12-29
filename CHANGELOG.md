@@ -10,8 +10,10 @@ Die Versionen bis 1.5.0 wurden am 29.12.2026 aus dem Verlauf des Repositorys nac
 
 ## [Unveröffentlicht]
 
+## [1.8.0] – 2026-12-29 (Datenbank)
+
 ### Neu
-- Verwaltung, Reiter „Import/Export“: alle Anmeldungen als CSV-Datei für Excel herunterladen und eine Anmeldeliste im selben Format einlesen. Vor dem Import zeigt die App eine Vorschau mit Fehlern und Personen ohne Konto. Der Import verschickt keine E-Mails, legt niemanden doppelt an und meldet niemanden wieder an, der selbst abgesagt hat. (Datenbank)
+- Verwaltung, Reiter „Import/Export“: alle Anmeldungen als CSV-Datei für Excel herunterladen und eine Anmeldeliste im selben Format einlesen. Vor dem Import zeigt die App eine Vorschau mit Fehlern und Personen ohne Konto. Der Import verschickt keine E-Mails, legt niemanden doppelt an und meldet niemanden wieder an, der selbst abgesagt hat.
 - Personen ohne Konto heißen jetzt „nicht registriert“. Stehen sie mit E-Mail-Adresse in der Liste und registrieren sich später, wandern ihre Anmeldungen beim Freischalten automatisch zu ihrem Konto.
 
 ## [1.7.0] – 2026-12-29 (Datenbank)
