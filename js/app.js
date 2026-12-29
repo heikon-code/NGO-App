@@ -51,7 +51,7 @@ async function loadAll(){
     sb.rpc('event_stats'),
     (resp||appr)?fetchAll(()=>sb.from('profiles').select('*').order('name').order('id')):Promise.resolve({data:[pr.data]}),
     appr?sb.rpc('member_list_count'):Promise.resolve({data:null}),
-    appr?loadCancels():null,
+    (appr||resp)?loadCancels():null,
     resp?fetchAll(()=>sb.from('guests').select('*').order('event_id').order('id')):Promise.resolve({data:[]}),
     sb.rpc('vorstand_rechte')]);
   for(const r of [evs,sus,st,mem,ml,gs])if(r.error)throw r.error;
@@ -350,11 +350,11 @@ function renderOfferX(e,x){
 function renderVerw(){
   if(!isResp()){view='termine';return renderTermine()}
   if(adm)return renderAdm();
-  const seg=`<div class="seg light vt" style="margin-top:14px">${[['termine','Termine'],...(canEdit()?[['neu',editing?'Bearbeiten':'Neuer Termin']]:[]),['mitglieder','Mitglieder'+(S.pending.length?` <i class="cnt">${S.pending.length}</i>`:'')],...(me().approver?[['abm','Abmeldungen']]:[])].map(([k,l])=>`<button data-vt="${k}" aria-pressed="${vtab===k}">${l}</button>`).join('')}</div>`;
+  const seg=`<div class="seg light vt" style="margin-top:14px">${[['termine','Termine'],...(canEdit()?[['neu',editing?'Bearbeiten':'Neuer Termin']]:[]),['mitglieder','Mitglieder'+(S.pending.length?` <i class="cnt">${S.pending.length}</i>`:'')],...((me().approver||me().role==='vorstand')?[['abm','Abmeldungen']]:[])].map(([k,l])=>`<button data-vt="${k}" aria-pressed="${vtab===k}">${l}</button>`).join('')}</div>`;
   let body;
   if(vtab==='neu'&&canEdit())body=renderForm(editing&&ev(editing));
   else if(vtab==='mitglieder')body=renderMitglieder();
-  else if(vtab==='abm'&&me().approver)body=renderCancels();
+  else if(vtab==='abm'&&(me().approver||me().role==='vorstand'))body=renderCancels();
   else body=weeks(S.events).map(([k,evs])=>{const n=weekNo(k);return `<div class="wk"><h2>${n?n+'. Wochenende':'Dezember'}</h2><span>${rangeTxt(evs)}</span></div>`+evs.map(e=>{const t=tally(e);
     return `<button class="arow" data-adm="${e.id}">${dateBox(e)}<div class="bd"><h3>${esc(e.title)}${e.visible?'':' <span class="tag warn">Verborgen</span>'}</h3><div class="small muted">${e.bus?`Bus ${used(e)}/${e.seats}`:'Kein Bus'} · ${t.an} dabei${t.wait?' · '+t.wait+' Warteliste':''}</div></div>${I.chev}</button>`}).join('')}).join('');
   return `${header()}<div class="pad"><div class="wk"><h2>Verwaltung</h2><span>${canEdit()?'nur für Verantwortliche':'Vorstand: nur ansehen'}</span></div>${seg}${body}</div>`;
@@ -365,7 +365,7 @@ function leadTxt(e,at){const [h,m]=((e.bus&&times(e.hin)[0])||e.time||'12:00').s
 const whenTxt=t=>{const d=new Date(t);return `${d.getDate()}. ${MON[d.getMonth()]}, ${String(d.getHours()).padStart(2,'0')}.${String(d.getMinutes()).padStart(2,'0')} Uhr`};
 // Absagen eines Termins. Admins sehen auch, wer vorher angemeldet war, selbst wenn die Antwort ganz zurückgenommen wurde
 function absagen(e){
-  const c=new Map();if(me()?.approver)(cancels?.rows||[]).forEach(r=>{if(r.e===e.id)c.set(r.m,r.at)});
+  const c=new Map();if(me()?.approver||me()?.role==='vorstand')(cancels?.rows||[]).forEach(r=>{if(r.e===e.id)c.set(r.m,r.at)});
   return S.members.filter(m=>sg(e.id,m.id)?.s==='ab'||c.has(m.id)).map(m=>({m,why:sg(e.id,m.id)?.why||'',at:c.get(m.id)})).sort((a,b)=>(b.at||0)-(a.at||0)||a.m.name.localeCompare(b.m.name))}
 function renderCancels(){
   if(!cancels)return '<p class="empty">Lädt …</p>';
@@ -576,7 +576,7 @@ function legalSheet(k){const v=CFG.verein||{};
   <p><b>Wozu:</b> Organisation der Fahrten und Veranstaltungen des Vereins (Art. 6 Abs. 1 lit. b und f DSGVO, Mitgliedschaft und berechtigtes Interesse an der Busplanung) und auf Grundlage deiner Einwilligung (Art. 6 Abs. 1 lit. a DSGVO).</p>
   <p><b>Freischaltung:</b> Bei der Registrierung gleichen wir deine bestätigte E-Mail-Adresse mit der Mitgliederliste des Vereins (Vorname, Nachname, E-Mail) ab. Stimmt sie überein, wirst du automatisch freigeschaltet, sonst prüft ein Admin deine Registrierung. Die Liste sehen nur die Admins.</p>
   <p><b>Personen ohne App-Konto:</b> Admins können Personen ohne Konto (z. B. Gäste oder Mitglieder ohne Smartphone) für einen Termin eintragen. Gespeichert werden nur der Name, die Anzahl der Kinder und die Haltestelle. Diese Personen bekommen keine E-Mails, die Einträge werden nach der Saison gelöscht.</p>
-  <p><b>Wer sieht was:</b> Mitglieder sehen nur Anzahlen. Namen der Teilnehmenden sehen nur die Verantwortlichen und der Vorstand des Vereins. Der Vorstand darf dort nur ändern, was ein Admin freigegeben hat. Die Liste der Abmeldungen sehen nur die Admins.</p>
+  <p><b>Wer sieht was:</b> Mitglieder sehen nur Anzahlen. Namen der Teilnehmenden sehen nur die Verantwortlichen und der Vorstand des Vereins. Der Vorstand darf dort nur ändern, was ein Admin freigegeben hat. Die Liste der Abmeldungen sehen nur die Admins und der Vorstand.</p>
   <p><b>Dienstleister:</b> Datenbank und Anmeldung bei Supabase (Server in Frankfurt, EU), E-Mail-Versand über Brevo (EU). Die App-Dateien werden über ${esc(v.hoster||'GitHub Pages')} ausgeliefert, dabei wird technisch bedingt deine IP-Adresse verarbeitet. Kein Tracking, keine Werbung, keine Schriften oder Bilder von fremden Servern.</p>
   <p><b>Speicherdauer:</b> Anmeldungen, eingetragene Personen ohne Konto und die Liste der Abmeldungen werden nach der Saison gelöscht, dein Konto, bis du es löschst oder austrittst.</p>
   <p><b>Deine Rechte:</b> Auskunft, Berichtigung, Löschung, Einschränkung, Widerspruch, Datenübertragbarkeit und Widerruf deiner Einwilligung. Dein Konto kannst du jederzeit selbst unter Profil löschen. Du kannst dich bei einer Datenschutz-Aufsichtsbehörde beschweren, z. B. beim Landesbeauftragten für Datenschutz Baden-Württemberg.</p>

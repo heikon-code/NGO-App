@@ -10,6 +10,12 @@ test('Vorstand sieht Teilnehmer, Gäste und verborgene Termine', async ({ db }) 
   expect((await db.als(vor, 'select name from public.guests')).rows).toEqual([{ name: 'Opa Otto' }]);
   expect((await db.als(vor, 'select id from public.events where id = $1', [geheim])).rowCount).toBe(1);
   expect((await db.als(vor, 'select id from public.profiles')).rowCount).toBeGreaterThan(2);
+  // Abmeldungen sieht der Vorstand auch, ändern kann er sie nicht
+  await db.c.query(`update public.events set date = current_date + 1 where id = $1`, [eid]);
+  await db.rpc(anna, 'withdraw', { eid });
+  const vorher = await db.wert('select count(*)::int from public.cancellations');
+  expect((await db.als(vor, 'select user_id from public.cancellations')).rowCount).toBe(vorher);
+  await expect(db.als(vor, 'delete from public.cancellations')).rejects.toThrow('permission denied');
 });
 
 test('Vorstand ändert nichts: keine Termine, keine Anmeldungen anderer, keine Mitglieder', async ({ db }) => {
@@ -25,7 +31,6 @@ test('Vorstand ändert nichts: keine Termine, keine Anmeldungen anderer, keine M
   await expect(db.rpc(vor, 'set_member', { uid: anna, p_role: 'verantwortlich' })).rejects.toThrow('keine_berechtigung');
   await expect(db.rpc(vor, 'delete_member', { uid: anna })).rejects.toThrow('keine_berechtigung');
   await expect(db.rpc(vor, 'clear_season', { before: '2030-01-01' })).rejects.toThrow('keine_berechtigung');
-  expect((await db.als(vor, 'select * from public.cancellations')).rowCount).toBe(0);
 });
 
 test('Vorstand bucht für sich selbst wie jedes Mitglied', async ({ db }) => {

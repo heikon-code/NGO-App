@@ -931,7 +931,7 @@ create policy guests_select on public.guests for select to authenticated using (
 -- Abmeldungen: nur Admins. Jedes Mitglied darf die eigenen Einträge abrufen (Auskunftsrecht)
 drop policy if exists cancellations_select on public.cancellations;
 create policy cancellations_select on public.cancellations for select to authenticated
-  using (user_id = auth.uid() or public.me_approver());
+  using (user_id = auth.uid() or public.me_approver() or (public.me_view() and not public.me_resp()));  -- Vorstand sieht die Abmeldungen nur lesend
 
 -- Funktionen: nur angemeldete Nutzer dürfen sie aufrufen, interne gar nicht
 revoke execute on all functions in schema public from public, anon;
