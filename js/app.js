@@ -373,7 +373,7 @@ function renderCancels(){
   const rows=cancels.rows.map(r=>({...r,e:ev(r.e),m:S.members.find(m=>m.id===r.m)})).filter(r=>r.e&&r.m).sort((a,b)=>b.at-a.at);
   return `<section class="card"><h2>Abmeldungen (${rows.length})</h2><p class="small muted" style="margin:2px 0 0">Mitglieder, die angemeldet waren und sich wieder abgemeldet haben. Neueste zuerst.</p>
   ${rows.length?`<table class="cancels">${rows.map(r=>`<tr><td><b>${esc(r.m.name)}</b><br>${esc(r.e.title)}<br><small>${dateLong(r.e)}</small></td><td class="n">${leadTxt(r.e,r.at)}<br><small>${whenTxt(r.at)}</small></td></tr>`).join('')}</table>`:'<p class="empty" style="padding:20px 0">Bisher hat sich niemand wieder abgemeldet.</p>'}</section>
-  <p class="demo">Wer sich wieder anmeldet, verschwindet aus der Liste. Diese Seite sehen nur Admins.</p>`;
+  <p class="demo">Wer sich wieder anmeldet, verschwindet aus der Liste. Diese Seite sehen nur Admins und der Vorstand.</p>`;
 }
 function stopCounts(e){const ups=hinStops(e).map(()=>0),downs=rueckStops(e).map(()=>0);let noRet=0;
   who(e).forEach(m=>{const x=sg(e.id,m.id);if(!onBus(x))return;const n=1+(x.kids||0);ups[x.hin]+=n;if(x.rueck!==''&&x.rueck!=null)downs[x.rueck]+=n;else noRet+=n});return{ups,downs,noRet}}
@@ -572,7 +572,7 @@ function copyList(id){
 function legalSheet(k){const v=CFG.verein||{};
   const ds=`<p><b>Verantwortlich:</b> ${esc(v.name||'Narrengilde Oberried 1949 e.V.')}${v.adresse?', '+esc(v.adresse):''}${v.kontakt?'<br>Kontakt: '+esc(v.kontakt):''}</p>
   <p><b>Was wir speichern:</b> Name, E-Mail-Adresse, Gruppe (Häs, Guggi, passiv), Anzahl deiner Kinder unter 16 (ohne Namen und Geburtsdaten), Rolle in der App, deine Zu- und Absagen mit Haltestelle, Fahrt und Anzahl der mitfahrenden Kinder (ohne Namen), den Grund einer Absage, falls du einen angibst (bitte keine Angaben zur Gesundheit), sowie den Zeitpunkt deiner Zustimmung.</p>
-  <p><b>Abmeldungen:</b> Warst du angemeldet und meldest dich wieder ab, speichern wir zusätzlich den Zeitpunkt. Die Admins sehen in einer Liste, wer sich von welchem Termin wieder abgemeldet hat, um die Fahrten besser planen zu können (berechtigtes Interesse, Art. 6 Abs. 1 lit. f DSGVO). Meldest du dich wieder an, wird der Eintrag gelöscht. Du kannst dem widersprechen, wende dich dazu an den Verein.</p>
+  <p><b>Abmeldungen:</b> Warst du angemeldet und meldest dich wieder ab, speichern wir zusätzlich den Zeitpunkt. Die Admins und der Vorstand sehen in einer Liste, wer sich von welchem Termin wieder abgemeldet hat, um die Fahrten besser planen zu können (berechtigtes Interesse, Art. 6 Abs. 1 lit. f DSGVO). Meldest du dich wieder an, wird der Eintrag gelöscht. Du kannst dem widersprechen, wende dich dazu an den Verein.</p>
   <p><b>Wozu:</b> Organisation der Fahrten und Veranstaltungen des Vereins (Art. 6 Abs. 1 lit. b und f DSGVO, Mitgliedschaft und berechtigtes Interesse an der Busplanung) und auf Grundlage deiner Einwilligung (Art. 6 Abs. 1 lit. a DSGVO).</p>
   <p><b>Freischaltung:</b> Bei der Registrierung gleichen wir deine bestätigte E-Mail-Adresse mit der Mitgliederliste des Vereins (Vorname, Nachname, E-Mail) ab. Stimmt sie überein, wirst du automatisch freigeschaltet, sonst prüft ein Admin deine Registrierung. Die Liste sehen nur die Admins.</p>
   <p><b>Personen ohne App-Konto:</b> Admins können Personen ohne Konto (z. B. Gäste oder Mitglieder ohne Smartphone) für einen Termin eintragen. Gespeichert werden nur der Name, die Anzahl der Kinder und die Haltestelle. Diese Personen bekommen keine E-Mails, die Einträge werden nach der Saison gelöscht.</p>
