@@ -115,5 +115,5 @@ test('jede Tabelle hat Zugriffsregeln, jede Funktion ist bewusst freigegeben', a
     and prorettype <> 'trigger'::regtype and has_function_privilege($1, oid, 'execute') order by 1`, [rolle]).then(z => z.map(x => x.proname));
   expect(await frei('anon')).toEqual([]);
   expect(await frei('authenticated')).toEqual([
-    'admin_set_guest', 'admin_set_signup', 'approve_member', 'book', 'clear_season', 'complete_registration', 'delete_me', 'delete_member', 'drop_extra', 'event_stats', 'html_esc', 'me_active', 'me_approver', 'me_resp', 'me_view', 'member_list_clear', 'member_list_count', 'member_list_import', 'reject_member', 'set_member', 'set_vorstand_rechte', 'vorstand_darf', 'vorstand_rechte', 'withdraw']);
+    'admin_set_guest', 'admin_set_signup', 'approve_member', 'book', 'clear_season', 'complete_registration', 'delete_me', 'delete_member', 'drop_extra', 'event_stats', 'html_esc', 'import_signups', 'me_active', 'me_approver', 'me_resp', 'me_view', 'member_list_clear', 'member_list_count', 'member_list_import', 'reject_member', 'set_member', 'set_vorstand_rechte', 'vorstand_darf', 'vorstand_rechte', 'withdraw']);
 });

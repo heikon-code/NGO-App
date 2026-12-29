@@ -59,7 +59,7 @@ async function loadAll(){
   S.events=evs.data.map(mapEvent);
   S.signups={};sus.data.forEach(x=>{S.signups[x.event_id+'|'+x.user_id]=mapSignup(x)});
   // Gäste ohne Konto: wie Anmeldungen unter der Kennung g:<id>, als Personen nur beim jeweiligen Termin
-  S.guests={};(gs.data||[]).forEach(g=>{S.signups[g.event_id+'|g:'+g.id]=mapSignup(g);(S.guests[g.event_id]=S.guests[g.event_id]||[]).push({id:'g:'+g.id,gid:g.id,name:g.name,guest:true,group:''})});
+  S.guests={};(gs.data||[]).forEach(g=>{S.signups[g.event_id+'|g:'+g.id]=mapSignup(g);(S.guests[g.event_id]=S.guests[g.event_id]||[]).push({id:'g:'+g.id,gid:g.id,name:g.name,email:g.email||'',guest:true,group:''})});
   S.stats={};st.data.forEach(x=>{S.stats[x.event_id]=x});
   const all=mem.data.map(mapMember);
   S.members=all.filter(m=>m.status==='aktiv');
@@ -91,7 +91,7 @@ const $=id=>document.getElementById(id);
 const me=()=>S.members.find(m=>m.id===S.me);
 // Alle Personen eines Termins: Mitglieder und eingetragene Gäste
 const who=e=>S.members.concat(S.guests[e.id||e]||[]);
-const gTag=m=>m.guest?' <span class="tag">Gast</span>':'';
+const gTag=m=>m.guest?' <span class="tag">nicht registriert</span>':'';
 const isResp=()=>['verantwortlich','vorstand'].includes(me()?.role);  // sieht die Verwaltung
 const canEdit=()=>me()?.role==='verantwortlich'||(me()?.role==='vorstand'&&!!S.vr?.termine);  // Termine anlegen, ändern, freigeben
 const canTeil=()=>!!me()?.approver||(me()?.role==='vorstand'&&!!S.vr?.teilnehmer);  // Anmeldungen anderer ändern, zuteilen, Gäste
@@ -346,15 +346,93 @@ function renderOfferX(e,x){
   <div class="stack" style="margin-top:20px"><button class="btn big" data-acceptx="${e.id}">Annehmen</button><button class="btn sec" style="height:48px" data-dropx="${e.id}">Freigeben</button>
   <p class="small muted" style="text-align:center;margin:0">Ohne Antwort verfällt nur der Platz für ${k} am ${fmtD(untilX(x))}.</p></div></div>`;
 }
+// Anmeldungen als CSV: gleiche Spalten für Export und Import (Excel: Semikolon, UTF-8)
+const LCOLS=['Datum','Termin','Name','E-Mail','Anmeldung','Kinder','Einstieg','Ausstieg','Fahrt'];
+let imp=null;  // {rows, errs, neu, text}
+function csvCells(line,sep){const out=[];let cur='',q=false;for(let i=0;i<line.length;i++){const ch=line[i];
+  if(q){if(ch==='"'){if(line[i+1]==='"'){cur+='"';i++}else q=false}else cur+=ch}
+  else if(ch==='"')q=true;else if(ch===sep){out.push(cur.trim());cur=''}else cur+=ch}
+  out.push(cur.trim());return out.map(c=>/^'[=+\-@]/.test(c)?c.slice(1):c)}
+const csvVal=v=>{v=String(v??'');if(/^[=+\-@\t\r]/.test(v))v="'"+v;  // Excel soll Text nicht als Formel lesen
+  return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+const deDate=s=>{const[y,m,d]=s.split('-');return d+'.'+m+'.'+y};
+function exportCsv(){
+  const lines=[LCOLS.join(';')];
+  S.events.forEach(e=>who(e).forEach(m=>{const x=sg(e.id,m.id);if(!x||(x.s!=='an'&&x.s!=='warte'))return;
+    const mem=!m.guest&&S.members.find(z=>z.id===m.id),bus=x.hin!=='';
+    const hn=bus?(hinStops(e).find(z=>String(z.i)===x.hin)?.n||''):'',rn=bus&&x.rueck!==''?(rueckStops(e).find(z=>String(z.i)===x.rueck)?.n||''):'';
+    lines.push([deDate(e.date),e.title,m.name,mem?mem.email:(m.email||''),x.s==='warte'?'Warteliste':bus?'Bus':'Privat',x.kids||0,hn,rn,bus&&times(e.hin).length>1?(x.fahrt||0)+1:''].map(csvVal).join(';'))}));
+  const blob=new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='anmeldungen-'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast(plural(lines.length-1,'Anmeldung','Anmeldungen')+' exportiert')}
+function parseImport(text){
+  const L=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(l=>l.trim());
+  const errs=[],rows=[],neu=new Set();if(!L.length)return {rows,errs:['Die Datei ist leer.'],neu:[]};
+  const sep=L[0].includes(';')?';':L[0].includes('\t')?'\t':',';
+  const head=csvCells(L[0],sep).map(h=>h.toLowerCase().replace(/[^a-zäöü]/g,''));
+  const col=n=>head.indexOf(n),need=['datum','name','anmeldung'];
+  const miss=need.filter(n=>col(n)<0);if(miss.length)return {rows,errs:['Erste Zeile: Es fehlen die Spalten '+miss.join(', ')+'. Erwartet: '+LCOLS.join(';')],neu:[]};
+  const ix={d:col('datum'),t:col('termin'),n:col('name'),m:Math.max(col('email'),col('mail')),a:col('anmeldung'),k:col('kinder'),h:col('einstieg'),r:col('ausstieg'),f:col('fahrt')};
+  const seen=new Map();
+  L.slice(1).forEach((line,j)=>{const nr=j+2,c=csvCells(line,sep),g=i=>i>=0?(c[i]||''):'';const err=t=>errs.push(`Zeile ${nr}: ${t}`);
+    const dm=g(ix.d).match(/^(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})$/)||g(ix.d).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if(!dm)return err('Datum „'+g(ix.d)+'“ nicht erkannt (Beispiel: 08.01.2027)');
+    const iso=dm[1].length===4?`${dm[1]}-${dm[2]}-${dm[3]}`:`${dm[3].length===2?'20'+dm[3]:dm[3]}-${dm[2].padStart(2,'0')}-${dm[1].padStart(2,'0')}`;
+    const t=g(ix.t).toLowerCase(),day=S.events.filter(e=>e.date===iso);
+    const evs=t?day.filter(e=>e.title.toLowerCase()===t).concat(day.filter(e=>e.title.toLowerCase()!==t&&e.title.toLowerCase().includes(t))):day;
+    if(!evs.length)return err(`Kein Termin am ${deDate(iso)}${t?' mit dem Namen „'+g(ix.t)+'“':''}`);
+    if(evs.length>1&&evs[0].title.toLowerCase()!==t)return err(`Am ${deDate(iso)} gibt es mehrere Termine, bitte die Spalte Termin ausfüllen`);
+    const e=evs[0],name=g(ix.n),email=g(ix.m).toLowerCase();
+    if(name.length<2)return err('Name fehlt');
+    if(email&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return err('E-Mail „'+email+'“ ist ungültig');
+    const a=g(ix.a).toLowerCase(),mode=/^bus/.test(a)?'bus':/^(privat|ohne)/.test(a)?'ohne':/^warte/.test(a)?'warte':'';
+    if(!mode)return err('Anmeldung „'+g(ix.a)+'“: bitte Bus, Privat oder Warteliste');
+    if((mode==='bus'||mode==='warte')&&!e.bus)return err(`„${e.title}“ hat keinen Bus, bitte Privat eintragen`);
+    const kids=g(ix.k)===''?0:Number(g(ix.k));if(!Number.isInteger(kids)||kids<0||kids>8)return err('Kinder: Zahl von 0 bis 8');
+    if(kids&&!e.kids)return err(`Bei „${e.title}“ können keine Kinder mit angemeldet werden`);
+    const stop=(list,v)=>{if(v==='')return null;if(/^\d+$/.test(v)){const s=list[Number(v)-1];return s?s.i:undefined}const s=list.find(z=>z.n.toLowerCase()===v.toLowerCase());return s?s.i:undefined};
+    let hin=null,rueck=null,fahrt=0;
+    if(mode!=='ohne'){const hs=hinStops(e).filter(z=>!z.off),rs=rueckStops(e).filter(z=>!z.off);
+      hin=stop(hs,g(ix.h));if(hin===null||hin===undefined)return err('Einstieg „'+g(ix.h)+'“ nicht gefunden'+(g(ix.h)===''?' (bei Bus und Warteliste nötig)':''));
+      rueck=stop(rs,g(ix.r));if(rueck===undefined)return err('Ausstieg „'+g(ix.r)+'“ nicht gefunden');
+      const f=g(ix.f);if(f!==''){fahrt=Number(f)-1;if(!Number.isInteger(fahrt)||fahrt<0||fahrt>=Math.max(1,times(e.hin).length))return err('Fahrt „'+f+'“ gibt es nicht')}}
+    const mem=email?S.members.find(m=>(m.email||'').toLowerCase()===email&&m.status==='aktiv'):(()=>{const f=S.members.filter(m=>m.status==='aktiv'&&m.name.toLowerCase()===name.toLowerCase());return f.length===1?f[0]:null})();
+    const key=e.id+'|'+(mem?mem.id:(email||name.toLowerCase()));if(seen.has(key))return err(`${name} steht für „${e.title}“ schon in Zeile ${seen.get(key)}`);seen.set(key,nr);
+    if(!mem)neu.add(name);
+    rows.push({eid:Number(e.id),uid:mem?mem.id:null,name,email:email||null,mode,kids,hin,rueck,fahrt});
+  });
+  return {rows,errs,neu:[...neu]};
+}
+function renderListe(){
+  const ed=canTeil();
+  return `<div class="card"><h2>Anmeldungen exportieren</h2><p class="small" style="margin:6px 0 0">Alle Zusagen und die Warteliste aller Termine als CSV-Datei für Excel. Die Datei hat denselben Aufbau wie der Import.</p>
+  <button class="btn sec" style="margin-top:10px;width:100%" data-lexp="1">CSV-Datei herunterladen</button></div>
+  ${ed?`<div class="card"><h2>Anmeldungen importieren</h2>
+  <p class="small" style="margin:6px 0 0">Eine Zeile pro Person und Termin, Spalten mit Semikolon getrennt (in Excel: Speichern unter, „CSV (Trennzeichen-getrennt)“). Die erste Zeile enthält die Überschriften:</p>
+  <p class="small" style="margin:6px 0 0;font-family:monospace;word-break:break-all">${LCOLS.join(';')}</p>
+  <ul class="small" style="margin:6px 0 0;padding-left:18px">
+  <li><b>Datum</b> wie 08.01.2027, <b>Termin</b> wie in der App (leer, wenn an dem Tag nur ein Termin ist)</li>
+  <li><b>Name</b> Vor- und Nachname, <b>E-Mail</b> möglichst immer ausfüllen: Damit erkennt die App Mitglieder mit Konto. Alle anderen erscheinen als „nicht registriert“ und werden automatisch übernommen, sobald sie sich mit dieser Adresse registrieren und freigeschaltet sind.</li>
+  <li><b>Anmeldung</b> Bus, Privat oder Warteliste, <b>Kinder</b> Anzahl (leer = 0)</li>
+  <li><b>Einstieg</b> und <b>Ausstieg</b> Name oder Nummer der Haltestelle (1 = erste), Ausstieg leer = ohne Rückfahrt, bei Privat beide leer</li>
+  <li><b>Fahrt</b> 1 oder 2 nur bei Terminen mit zwei Abfahrtszeiten</li></ul>
+  <p class="small muted" style="margin:6px 0 0">Wer schon angemeldet ist, wird mit der Zeile aus der Datei überschrieben, doppelt angelegt wird niemand. Mitglieder, die selbst abgesagt haben, bleiben abgesagt. Es gehen keine E-Mails raus. Die Busplätze werden beim Import nicht geprüft, bitte danach die Belegung ansehen.</p>
+  <label class="btn sec" style="margin-top:10px;display:flex;align-items:center;justify-content:center;cursor:pointer">CSV-Datei auswählen<input type="file" id="liF" accept=".csv,.txt,text/csv,text/plain" style="position:absolute;width:1px;height:1px;opacity:0"></label>
+  ${imp?`<div style="margin-top:12px">${imp.errs.length?`<p class="err"><b>${plural(imp.errs.length,'Fehler','Fehler')}</b>, bitte in der Datei korrigieren und neu auswählen:</p><ul class="small err" style="padding-left:18px;margin:4px 0">${imp.errs.slice(0,30).map(x=>`<li>${esc(x)}</li>`).join('')}${imp.errs.length>30?`<li>… und ${imp.errs.length-30} weitere</li>`:''}</ul>`
+    :`<p><b>${plural(imp.rows.length,'Anmeldung','Anmeldungen')}</b> erkannt, davon ${imp.rows.length-imp.rows.filter(r=>!r.uid).length} von Mitgliedern mit Konto.</p>${imp.neu.length?`<p class="small">Nicht registriert (${imp.neu.length}): ${esc(imp.neu.slice(0,40).join(', '))}${imp.neu.length>40?' …':''}</p>`:''}
+    <button class="btn" style="width:100%;margin-top:8px" data-limp="1">Jetzt importieren</button>`}</div>`:''}</div>`:''}`;
+}
+
 // Verwaltung
 function renderVerw(){
   if(!isResp()){view='termine';return renderTermine()}
   if(adm)return renderAdm();
-  const seg=`<div class="seg light vt" style="margin-top:14px">${[['termine','Termine'],...(canEdit()?[['neu',editing?'Bearbeiten':'Neuer Termin']]:[]),['mitglieder','Mitglieder'+(S.pending.length?` <i class="cnt">${S.pending.length}</i>`:'')],...((me().approver||me().role==='vorstand')?[['abm','Abmeldungen']]:[])].map(([k,l])=>`<button data-vt="${k}" aria-pressed="${vtab===k}">${l}</button>`).join('')}</div>`;
+  const seg=`<div class="seg light vt" style="margin-top:14px">${[['termine','Termine'],...(canEdit()?[['neu',editing?'Bearbeiten':'Neuer Termin']]:[]),['mitglieder','Mitglieder'+(S.pending.length?` <i class="cnt">${S.pending.length}</i>`:'')],...((me().approver||me().role==='vorstand')?[['abm','Abmeldungen']]:[]),['liste','Import/Export']].map(([k,l])=>`<button data-vt="${k}" aria-pressed="${vtab===k}">${l}</button>`).join('')}</div>`;
   let body;
   if(vtab==='neu'&&canEdit())body=renderForm(editing&&ev(editing));
   else if(vtab==='mitglieder')body=renderMitglieder();
   else if(vtab==='abm'&&(me().approver||me().role==='vorstand'))body=renderCancels();
+  else if(vtab==='liste')body=renderListe();
   else body=weeks(S.events).map(([k,evs])=>{const n=weekNo(k);return `<div class="wk"><h2>${n?n+'. Wochenende':'Dezember'}</h2><span>${rangeTxt(evs)}</span></div>`+evs.map(e=>{const t=tally(e);
     return `<button class="arow" data-adm="${e.id}">${dateBox(e)}<div class="bd"><h3>${esc(e.title)}${e.visible?'':' <span class="tag warn">Verborgen</span>'}</h3><div class="small muted">${e.bus?`Bus ${used(e)}/${e.seats}`:'Kein Bus'} · ${t.an} dabei${t.wait?' · '+t.wait+' Warteliste':''}</div></div>${I.chev}</button>`}).join('')}).join('');
   return `${header()}<div class="pad"><div class="wk"><h2>Verwaltung</h2><span>${canEdit()?'nur für Verantwortliche':'Vorstand: nur ansehen'}</span></div>${seg}${body}</div>`;
@@ -575,7 +653,7 @@ function legalSheet(k){const v=CFG.verein||{};
   <p><b>Abmeldungen:</b> Warst du angemeldet und meldest dich wieder ab, speichern wir zusätzlich den Zeitpunkt. Die Admins und der Vorstand sehen in einer Liste, wer sich von welchem Termin wieder abgemeldet hat, um die Fahrten besser planen zu können (berechtigtes Interesse, Art. 6 Abs. 1 lit. f DSGVO). Meldest du dich wieder an, wird der Eintrag gelöscht. Du kannst dem widersprechen, wende dich dazu an den Verein.</p>
   <p><b>Wozu:</b> Organisation der Fahrten und Veranstaltungen des Vereins (Art. 6 Abs. 1 lit. b und f DSGVO, Mitgliedschaft und berechtigtes Interesse an der Busplanung) und auf Grundlage deiner Einwilligung (Art. 6 Abs. 1 lit. a DSGVO).</p>
   <p><b>Freischaltung:</b> Bei der Registrierung gleichen wir deine bestätigte E-Mail-Adresse mit der Mitgliederliste des Vereins (Vorname, Nachname, E-Mail) ab. Stimmt sie überein, wirst du automatisch freigeschaltet, sonst prüft ein Admin deine Registrierung. Die Liste sehen nur die Admins.</p>
-  <p><b>Personen ohne App-Konto:</b> Admins können Personen ohne Konto (z. B. Gäste oder Mitglieder ohne Smartphone) für einen Termin eintragen. Gespeichert werden nur der Name, die Anzahl der Kinder und die Haltestelle. Diese Personen bekommen keine E-Mails, die Einträge werden nach der Saison gelöscht.</p>
+  <p><b>Personen ohne App-Konto:</b> Admins können Personen ohne Konto (z. B. Gäste oder Mitglieder ohne Smartphone) für einen Termin eintragen. Das geht auch über den Import einer Anmeldeliste. Gespeichert werden nur der Name, die Anzahl der Kinder, die Haltestelle und, falls in der Liste angegeben, die E-Mail-Adresse. Die Adresse dient nur dazu, die Anmeldung dem Konto zuzuordnen, wenn sich die Person später registriert. Diese Personen bekommen keine E-Mails, die Einträge werden nach der Saison gelöscht.</p>
   <p><b>Wer sieht was:</b> Mitglieder sehen nur Anzahlen. Namen der Teilnehmenden sehen nur die Verantwortlichen und der Vorstand des Vereins. Der Vorstand darf dort nur ändern, was ein Admin freigegeben hat. Die Liste der Abmeldungen sehen nur die Admins und der Vorstand.</p>
   <p><b>Dienstleister:</b> Datenbank und Anmeldung bei Supabase (Server in Frankfurt, EU), E-Mail-Versand über Brevo (EU). Die App-Dateien werden über ${esc(v.hoster||'GitHub Pages')} ausgeliefert, dabei wird technisch bedingt deine IP-Adresse verarbeitet. Kein Tracking, keine Werbung, keine Schriften oder Bilder von fremden Servern.</p>
   <p><b>Speicherdauer:</b> Anmeldungen, eingetragene Personen ohne Konto und die Liste der Abmeldungen werden nach der Saison gelöscht, dein Konto, bis du es löschst oder austrittst.</p>
@@ -650,6 +728,8 @@ document.addEventListener('click',evn=>{
   if(ds.dropx)return act(async()=>{await rpc('drop_extra',{eid:Number(ds.dropx)});await reload();offerId=null;done=null;go('termine');toast('Platz für weitere Kinder freigegeben, deine Buchung bleibt')});
   if(ds.vt){vtab=ds.vt;if(ds.vt!=='neu')editing=null;return render()}
   if(ds.pub)return act(async()=>{const {error}=await sb.from('events').update({visible:true}).eq('id',Number(ds.pub));if(error)throw error;await reload();toast('Freigegeben, Mitglieder sehen den Termin jetzt')});
+  if(ds.lexp)return exportCsv();
+  if(ds.limp&&imp&&!imp.errs.length)return act(async()=>{const r=await rpc('import_signups',{p_rows:imp.rows});imp=null;await reload();toast(`Importiert: ${r.mitglieder} mit Konto, ${r.ohne_konto} nicht registriert`+(r.hatte_abgesagt?`, ${r.hatte_abgesagt} übersprungen (hatten selbst abgesagt)`:''))});
   if(ds.adm){adm=ds.adm;atab='bus';tsearch='';return go('verw')}
   if(ds.admback){adm=null;return go('verw')}
   if(ds.at){atab=ds.at;return render()}
@@ -672,6 +752,9 @@ document.addEventListener('change',evn=>{
   if(el.dataset.mg)return act(async()=>{await rpc('set_member',{uid:el.dataset.mg,p_grp:el.value});await reload();toast('Gruppe gespeichert')});
   if(el.id==='vrT'||el.id==='vrP')return act(async()=>{await rpc('set_vorstand_rechte',{p_termine:$('vrT').checked,p_teilnehmer:$('vrP').checked});await reload();toast('Rechte des Vorstands gespeichert')});
   if(el.dataset.mr)return act(async()=>{const v=el.value;await rpc('set_member',{uid:el.dataset.mr,p_role:v==='admin'?'verantwortlich':v,p_approver:v==='admin'?true:v==='verantwortlich'?false:null});await reload();toast('Rolle gespeichert')});
+  if(el.id==='liF'&&el.files[0])return el.files[0].arrayBuffer().then(buf=>{
+    let t;try{t=new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch(_){t=new TextDecoder('windows-1252').decode(buf)}
+    el.value='';imp=parseImport(t);render()});
   if(el.id==='mlF'&&el.files[0])return el.files[0].arrayBuffer().then(buf=>{
     let t;try{t=new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch(_){t=new TextDecoder('windows-1252').decode(buf)}
     t=t.replace(/^\uFEFF/,'');$('mlT').value=t;el.value='';
