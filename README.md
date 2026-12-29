@@ -20,3 +20,5 @@ Browser-App (HTML5, installierbar aufs Handy) für die An- und Abmeldung zu den 
 - Hosting: GitHub Pages, ein Wechsel (z. B. Cloudflare Pages, eigene Domain) ist ohne Codeänderung möglich
 
 Im Repository stehen keine Geheimnisse und keine Mitgliederdaten.
+
+Änderungen pro Version stehen in [CHANGELOG.md](CHANGELOG.md).
