@@ -10,6 +10,12 @@ Die Versionen bis 1.5.0 wurden am 29.12.2026 aus dem Verlauf des Repositorys nac
 
 ## [Unveröffentlicht]
 
+## [1.8.1] – 2026-12-29
+
+### Geändert
+- Verwaltung: „Neuer Termin“ ist kein eigener Reiter mehr, sondern ein Knopf „+ Neuer Termin“ oben im Reiter „Termine“.
+- Die Reiter der Verwaltung überlappen auf schmalen Handys nicht mehr, sie brechen bei Bedarf in eine zweite Zeile um.
+
 ## [1.8.0] – 2026-12-29 (Datenbank)
 
 ### Neu

@@ -427,13 +427,13 @@ function renderListe(){
 function renderVerw(){
   if(!isResp()){view='termine';return renderTermine()}
   if(adm)return renderAdm();
-  const seg=`<div class="seg light vt" style="margin-top:14px">${[['termine','Termine'],...(canEdit()?[['neu',editing?'Bearbeiten':'Neuer Termin']]:[]),['mitglieder','Mitglieder'+(S.pending.length?` <i class="cnt">${S.pending.length}</i>`:'')],...((me().approver||me().role==='vorstand')?[['abm','Abmeldungen']]:[]),['liste','Import/Export']].map(([k,l])=>`<button data-vt="${k}" aria-pressed="${vtab===k}">${l}</button>`).join('')}</div>`;
+  const seg=`<div class="seg light vt" style="margin-top:14px">${[['termine','Termine'],['mitglieder','Mitglieder'+(S.pending.length?` <i class="cnt">${S.pending.length}</i>`:'')],...((me().approver||me().role==='vorstand')?[['abm','Abmeldungen']]:[]),['liste','Import/Export']].map(([k,l])=>`<button data-vt="${k}" aria-pressed="${vtab===k||(k==='termine'&&vtab==='neu')}">${l}</button>`).join('')}</div>`;
   let body;
   if(vtab==='neu'&&canEdit())body=renderForm(editing&&ev(editing));
   else if(vtab==='mitglieder')body=renderMitglieder();
   else if(vtab==='abm'&&(me().approver||me().role==='vorstand'))body=renderCancels();
   else if(vtab==='liste')body=renderListe();
-  else body=weeks(S.events).map(([k,evs])=>{const n=weekNo(k);return `<div class="wk"><h2>${n?n+'. Wochenende':'Dezember'}</h2><span>${rangeTxt(evs)}</span></div>`+evs.map(e=>{const t=tally(e);
+  else body=(canEdit()?`<button class="btn" style="width:100%;margin-top:12px" data-vt="neu">+ Neuer Termin</button>`:'')+weeks(S.events).map(([k,evs])=>{const n=weekNo(k);return `<div class="wk"><h2>${n?n+'. Wochenende':'Dezember'}</h2><span>${rangeTxt(evs)}</span></div>`+evs.map(e=>{const t=tally(e);
     return `<button class="arow" data-adm="${e.id}">${dateBox(e)}<div class="bd"><h3>${esc(e.title)}${e.visible?'':' <span class="tag warn">Verborgen</span>'}</h3><div class="small muted">${e.bus?`Bus ${used(e)}/${e.seats}`:'Kein Bus'} · ${t.an} dabei${t.wait?' · '+t.wait+' Warteliste':''}</div></div>${I.chev}</button>`}).join('')}).join('');
   return `${header()}<div class="pad"><div class="wk"><h2>Verwaltung</h2><span>${canEdit()?'nur für Verantwortliche':'Vorstand: nur ansehen'}</span></div>${seg}${body}</div>`;
 }
@@ -491,7 +491,7 @@ function stopRow(e,x,j){const m=Number(x?.min)||0,b=x?stopBooked(e,j):0;
 function renderForm(e0){
   const e=e0||{seats:50,title:'',date:'2027-01-09',time:'14:11',place:'',note:'',haes:true,guggi:false,bus:true,hin:'',rueck:'',maske:false,u18:'',pflicht:false,kids:false};
   const cb=(id,l,v)=>`<label class="chk"><input type="checkbox" id="${id}" ${v?'checked':''}> ${l}</label>`;
-  return `<div class="card"><h2>${e0?'Termin bearbeiten':'Neuer Termin'}</h2><form id="evForm">
+  return `<button class="link" data-vt="termine" style="margin:10px 0 4px">← Zurück zu den Terminen</button><div class="card"><h2>${e0?'Termin bearbeiten':'Neuer Termin'}</h2><form id="evForm">
   <label class="l" for="fT">Veranstaltung</label><input class="inp" id="fT" required value="${esc(e.title)}" placeholder="z. B. Zunftabend">
   <div class="grid2"><div><label class="l" for="fD">Datum</label><input class="inp" id="fD" type="date" required value="${esc(e.date)}"></div><div><label class="l" for="fB">Beginn</label><input class="inp" id="fB" type="time" value="${esc(e.time)}"></div></div>
   <label class="l" for="fP">Wo</label><input class="inp" id="fP" value="${esc(e.place)}" placeholder="Gastgeber oder Halle">
