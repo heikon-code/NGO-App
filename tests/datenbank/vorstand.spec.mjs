@@ -44,8 +44,10 @@ test('Admin vergibt die Rollen Vorstand und Admin, Vorstand schaltet nie frei', 
   const admin = await db.admin(), anna = await db.mitglied('Anna'), neu = await db.mitglied('Neu', { status: 'offen' });
   await db.rpc(admin, 'set_member', { uid: anna, p_role: 'vorstand', p_approver: true });
   expect(await db.zeilen('select role, approver from public.profiles where id = $1', [anna])).toEqual([{ role: 'vorstand', approver: false }]);
+  // Admin-Recht ohne Rolle: wird zusammen mit der Rolle Manager gespeichert, nie als Vorstand
   await db.rpc(admin, 'set_member', { uid: anna, p_approver: true });
-  expect(await db.wert('select approver from public.profiles where id = $1', [anna])).toBe(false);
+  expect(await db.zeilen('select role, approver from public.profiles where id = $1', [anna])).toEqual([{ role: 'verantwortlich', approver: true }]);
+  await db.rpc(admin, 'set_member', { uid: anna, p_role: 'vorstand' });
   await db.rpc(admin, 'set_member', { uid: anna, p_role: 'verantwortlich', p_approver: true });
   expect(await db.zeilen('select role, approver from public.profiles where id = $1', [anna])).toEqual([{ role: 'verantwortlich', approver: true }]);
   await db.rpc(admin, 'approve_member', { uid: neu, p_role: 'vorstand' });

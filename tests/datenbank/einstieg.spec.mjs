@@ -26,3 +26,21 @@ test('Einstiegsliste: Vorstand, Manager und Admins haken ab, Mitglieder nicht', 
   await db.rpc(admin, 'clear_season', { before: '2100-01-01' });
   expect(await db.wert('select count(*)::int from public.checkins')).toBe(0);
 });
+
+test('Einstiegsliste: Rückfahrt nur mit gebuchter Rückfahrt, Absagen nehmen den Haken weg', async ({ db }) => {
+  const admin = await db.admin(), vor = await db.mitglied('Vera', { role: 'vorstand' }), anna = await db.mitglied('Anna'), ben = await db.mitglied('Ben');
+  const eid = await db.termin({ seats: 10 });
+  await db.rpc(anna, 'book', { eid, mode: 'bus', p_hin: 0, p_rueck: 2 });
+  await db.rpc(ben, 'book', { eid, mode: 'bus', p_hin: 0 });
+  await expect(db.rpc(vor, 'set_checkin', { eid, p_dir: 'rueck', p_on: true, uid: ben })).rejects.toThrow('nicht_im_bus');
+  for (const d of ['hin', 'rueck']) await db.rpc(vor, 'set_checkin', { eid, p_dir: d, p_on: true, uid: anna });
+  await db.rpc(admin, 'admin_set_signup', { eid, uid: anna, mode: 'bus', p_hin: 0, p_rueck: null });
+  expect(await db.zeilen('select dir from public.checkins where user_id = $1', [anna])).toEqual([{ dir: 'hin' }]);
+  await db.rpc(anna, 'book', { eid, mode: 'nicht', p_why: 'krank' });
+  await db.rpc(anna, 'book', { eid, mode: 'bus', p_hin: 0, p_rueck: 2 });
+  expect(await db.wert('select count(*)::int from public.checkins where user_id = $1', [anna])).toBe(0);
+  const gid = await db.rpc(admin, 'admin_set_guest', { eid, gid: null, p_name: 'Opa Otto', mode: 'bus', p_hin: 1 });
+  await db.rpc(vor, 'set_checkin', { eid, p_dir: 'hin', p_on: true, gid });
+  await db.rpc(admin, 'admin_set_guest', { eid, gid, p_name: 'Opa Otto', mode: 'ohne' });
+  expect(await db.wert('select count(*)::int from public.checkins where guest_id = $1', [gid])).toBe(0);
+});

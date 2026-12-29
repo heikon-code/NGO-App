@@ -486,6 +486,27 @@ drop trigger if exists signups_track_cancellation on public.signups;
 create trigger signups_track_cancellation after insert or update or delete on public.signups
   for each row execute function public.track_cancellation();
 
+-- Einstiegsliste aufräumen: Wer nicht mehr im Bus angemeldet ist (Absage, Warteliste, privat),
+-- verliert seine Haken, ohne Rückfahrt auch den der Rückfahrt.
+create or replace function public.checkins_cleanup() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare pid uuid := (to_jsonb(old) ->> case when tg_table_name = 'guests' then 'id' else 'user_id' end)::uuid;
+begin
+  if tg_op = 'DELETE' or new.status <> 'an' or new.hin is null then
+    delete from public.checkins where event_id = old.event_id and coalesce(user_id, guest_id) = pid;
+  elsif new.rueck is null then
+    delete from public.checkins where event_id = old.event_id and dir = 'rueck' and coalesce(user_id, guest_id) = pid;
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists signups_checkins_cleanup on public.signups;
+create trigger signups_checkins_cleanup after update or delete on public.signups
+  for each row execute function public.checkins_cleanup();
+drop trigger if exists guests_checkins_cleanup on public.guests;
+create trigger guests_checkins_cleanup after update on public.guests
+  for each row execute function public.checkins_cleanup();
+
 
 -- Anmeldungen aus einer Liste übernehmen (CSV in der App). Keine E-Mails, keine Doppelten:
 -- Mitglied mit Konto wird überschrieben, Person ohne Konto anhand E-Mail oder Name wiedergefunden.
@@ -831,11 +852,14 @@ begin
         '<h2>Willkommen, ' || public.html_esc(trim(p_name)) || '!</h2><p>Dein Zugang zur App der Narrengilde Oberried ist freigeschaltet. Du kannst dich jetzt mit deiner E-Mail-Adresse und deinem Passwort anmelden.</p>');
       return;
     end if;
+    -- Höchstens 10 Hinweise pro Tag, die offenen Registrierungen zeigt die App ohnehin an
+    if public.mail_ok('registrierung', 10) then
     for a in select m as email from public.verwalter_mails() m loop
       perform public.send_mail(a.email, 'Neue Registrierung: ' || left(trim(p_name), 80),
         '<h2>Neue Registrierung</h2><p><b>' || public.html_esc(trim(p_name)) || '</b> (' || public.html_esc(p.email)
         || ') hat sich registriert und wartet auf die Freischaltung.</p><p>Freischalten in der App unter Verwaltung, Mitglieder.</p>');
     end loop;
+    end if;
   end if;
 end;
 $$;
@@ -880,15 +904,19 @@ begin
   -- Manager und Admins ernennen oder absetzen nur Admins.
   if (p_approver is not null
       or (p_role is not null and (p_role not in ('mitglied','vorstand')
-          or coalesce((select role from public.profiles where id = uid), '') not in ('mitglied','vorstand'))))
+          or coalesce((select role from public.profiles where id = uid), '') not in ('mitglied','vorstand')
+          or coalesce((select approver from public.profiles where id = uid), false))))
      and not public.me_approver() then raise exception 'keine_berechtigung'; end if;
   if uid = auth.uid() and (p_approver is not null or p_role is not null) then raise exception 'eigene_rechte'; end if;
   update public.profiles set
     grp = case when p_grp in ('haes','guggi','beides','passiv') then p_grp else grp end,
-    role = case when p_role in ('mitglied','verantwortlich','vorstand') then p_role else role end,
+    -- Admin-Recht gibt es nur zusammen mit der Rolle Manager
+    role = case when p_role in ('mitglied','vorstand') then p_role
+                when p_role = 'verantwortlich' or p_approver then 'verantwortlich' else role end,
     approver = case when p_role in ('mitglied','vorstand') then false
+                    when p_approver is not null then p_approver
                     when (select role from public.profiles where id = uid) = 'vorstand' and p_role is null then false
-                    else coalesce(p_approver, approver) end
+                    else approver end
   where id = uid;
 end;
 $$;
@@ -949,8 +977,8 @@ begin
   if p_dir not in ('hin','rueck') or ((uid is null) = (gid is null)) then raise exception 'ungueltig'; end if;
   if not exists (select 1 from public.events where id = eid and bus) then raise exception 'termin_unbekannt'; end if;
   if p_on then
-    if uid is not null and not exists (select 1 from public.signups where event_id = eid and user_id = uid and status = 'an' and hin is not null)
-       or gid is not null and not exists (select 1 from public.guests where event_id = eid and id = gid and status = 'an' and hin is not null) then
+    if uid is not null and not exists (select 1 from public.signups where event_id = eid and user_id = uid and status = 'an' and hin is not null and (p_dir = 'hin' or rueck is not null))
+       or gid is not null and not exists (select 1 from public.guests where event_id = eid and id = gid and status = 'an' and hin is not null and (p_dir = 'hin' or rueck is not null)) then
       raise exception 'nicht_im_bus';
     end if;
     insert into public.checkins (event_id, dir, user_id, guest_id) values (eid, p_dir, uid, gid)
@@ -1132,6 +1160,7 @@ grant execute on function public.member_list_count() to authenticated;
 grant execute on function public.member_list_clear() to authenticated;
 revoke execute on function public.approve_listed() from authenticated;
 revoke execute on function public.verwalter_mails() from authenticated;
+revoke execute on function public.checkins_cleanup() from authenticated;
 revoke execute on function public.events_check_stops() from authenticated;
 revoke execute on function public.stop_name(jsonb, text, int) from authenticated;
 revoke execute on function public.stop_ok(jsonb, text, int) from authenticated;

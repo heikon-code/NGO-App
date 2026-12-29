@@ -90,3 +90,15 @@ test('Registrierung: Manager werden benachrichtigt (nicht der Admin), danach die
     ['neu@beispiel.test', 'Dein Zugang ist freigeschaltet'],
   ]);
 });
+
+test('Registrierung: höchstens 10 Hinweise pro Tag an die Manager', async ({ db }) => {
+  await einschalten(db);
+  await db.admin();
+  await db.verantwortlich();
+  for (let i = 0; i < 12; i++) {
+    const neu = randomUUID();
+    await db.c.query('insert into auth.users (id, email) values ($1, $2)', [neu, `neu${i}@beispiel.test`]);
+    await db.rpc(neu, 'complete_registration', { p_name: 'Neu ' + i, p_grp: 'haes' });
+  }
+  expect((await post(db)).filter(x => x.betreff.startsWith('Neue Registrierung')).length).toBe(10);
+});

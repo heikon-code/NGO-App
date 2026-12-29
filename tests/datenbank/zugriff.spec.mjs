@@ -100,6 +100,16 @@ test('Manager verwalten Mitglieder und Vorstand, ernennen aber keine Manager ode
   await db.rpc(chef, 'clear_season', { before: '2000-01-01' });
 });
 
+test('Manager nehmen auch einem Mitglied mit Admin-Recht nichts weg, Admin-Recht heißt immer Manager', async ({ db }) => {
+  const { admin, chef, anna } = await verein(db);
+  await db.c.query('update public.profiles set approver = true where id = $1', [anna]);
+  await expect(db.rpc(chef, 'set_member', { uid: anna, p_role: 'mitglied' })).rejects.toThrow('keine_berechtigung');
+  await expect(db.rpc(chef, 'delete_member', { uid: anna })).rejects.toThrow('keine_berechtigung');
+  const ben = await db.mitglied('Bert', { role: 'vorstand' });
+  await db.rpc(admin, 'set_member', { uid: ben, p_approver: true });
+  expect(await db.zeilen('select role, approver from public.profiles where id = $1', [ben])).toEqual([{ role: 'verantwortlich', approver: true }]);
+});
+
 test('normale Verantwortliche können Admins weder entfernen noch herabstufen', async ({ db }) => {
   const { admin, chef } = await verein(db);
   await expect.soft(db.rpc(chef, 'delete_member', { uid: admin }), 'entfernen').rejects.toThrow('keine_berechtigung');
