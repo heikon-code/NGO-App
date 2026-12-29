@@ -1,4 +1,4 @@
-import { anmelden, dialog, expect, inTagen, karte, reiter, test } from '../hilfe/app.mjs';
+import { abmelden, anmelden, dialog, expect, inTagen, karte, reiter, test } from '../hilfe/app.mjs';
 
 const admin = echt => echt.konto('Heidi Admin', { role: 'verantwortlich', approver: true });
 
@@ -180,4 +180,26 @@ test('Suche in der Teilnehmerliste eines Termins', async ({ page, echt }) => {
   await expect(page.locator('#app')).toContainText('Ben Beispiel');
   await expect(page.locator('#app')).not.toContainText('Anna Muster');
   await expect(page.locator('#app')).toContainText('1 von 2 Personen');
+});
+
+test('Termin verborgen anlegen und später für Mitglieder freigeben', async ({ page, echt }) => {
+  const heidi = await admin(echt), anna = await echt.konto('Anna Muster');
+  await echt.termin({ title: 'Offenumzug' });
+  await echt.termin({ title: 'Geheimumzug', visible: false });
+  await anmelden(page, anna);
+  await expect(karte(page, 'Offenumzug')).toBeVisible();
+  await expect(karte(page, 'Geheimumzug')).toHaveCount(0);
+  await reiter(page, 'Profil').click();
+  await abmelden(page);
+  await anmelden(page, heidi);
+  await expect(karte(page, 'Offenumzug')).toBeVisible();
+  await expect(karte(page, 'Geheimumzug')).toHaveCount(0);  // auch Admins sehen ihn in der Terminliste nicht
+  await reiter(page, 'Verwaltung').click();
+  await expect(page.getByRole('button', { name: /Geheimumzug.*Verborgen/ })).toBeVisible();
+  await page.getByRole('button', { name: /Geheimumzug/ }).click();
+  await page.getByRole('button', { name: 'Für Mitglieder freigeben' }).click();
+  await expect(page.getByRole('status')).toContainText('Freigegeben');
+  expect(await echt.wert(`select visible from public.events where title = 'Geheimumzug'`)).toBe(true);
+  await reiter(page, 'Termine').click();
+  await expect(karte(page, 'Geheimumzug')).toBeVisible();
 });
