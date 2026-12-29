@@ -62,6 +62,8 @@ create table if not exists public.events (
   created_at timestamptz not null default now()
 );
 create index if not exists events_date_idx on public.events (date);
+-- Verborgene Termine sehen nur Verantwortliche, Mitglieder erst nach der Freigabe
+alter table public.events add column if not exists visible boolean not null default true;
 
 -- An- und Abmeldungen
 --   an      = kommt (mit Bus, wenn hin gesetzt ist, sonst eigene Anreise)
@@ -320,7 +322,7 @@ declare
 begin
   if not public.me_active() then raise exception 'nicht_freigeschaltet'; end if;
   select * into e from public.events where id = eid for update;  -- sperrt den Termin, damit Plätze nicht doppelt vergeben werden
-  if not found then raise exception 'termin_unbekannt'; end if;
+  if not found or not (e.visible or public.me_resp()) then raise exception 'termin_unbekannt'; end if;
   select * into old from public.signups where event_id = eid and user_id = uid;
   had_old := found;
   if e.date < (now() at time zone 'Europe/Berlin')::date then raise exception 'termin_vorbei'; end if;
@@ -404,6 +406,7 @@ language plpgsql security definer set search_path = '' as $$
 begin
   if not public.me_active() then raise exception 'nicht_freigeschaltet'; end if;
   perform 1 from public.events where id = eid for update;
+  if not exists (select 1 from public.events where id = eid and (visible or public.me_resp())) then raise exception 'termin_unbekannt'; end if;
   if exists (select 1 from public.events where id = eid and date < (now() at time zone 'Europe/Berlin')::date) then raise exception 'termin_vorbei'; end if;
   delete from public.signups where event_id = eid and user_id = auth.uid();
   perform public.promote(eid);
@@ -639,7 +642,7 @@ language sql stable security definer set search_path = '' as $$
     (select pos from w where w.event_id = e.id and w.user_id = auth.uid()),
     count(*) filter (where s.status = 'an' and s.extra > 0 and s.extra_offer_at is null)::int
   from public.events e left join public.signups s on s.event_id = e.id
-  where public.me_active()
+  where public.me_active() and (e.visible or public.me_resp())
   group by e.id;
 $$;
 
@@ -870,7 +873,7 @@ create policy profiles_update_own on public.profiles for update to authenticated
   using (id = auth.uid()) with check (id = auth.uid());
 
 drop policy if exists events_select on public.events;
-create policy events_select on public.events for select to authenticated using (public.me_active());
+create policy events_select on public.events for select to authenticated using (public.me_active() and (visible or public.me_resp()));
 drop policy if exists events_insert on public.events;
 create policy events_insert on public.events for insert to authenticated with check (public.me_resp());
 drop policy if exists events_update on public.events;
