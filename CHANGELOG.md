@@ -10,13 +10,15 @@ Die Versionen bis 1.5.0 wurden am 29.12.2026 aus dem Verlauf des Repositorys nac
 
 ## [Unveröffentlicht]
 
+## [1.6.0] – 2026-12-29 (Datenbank)
+
 ### Neu
-- Termine lassen sich verborgen anlegen. Mitglieder sehen und buchen sie erst, wenn ein Verantwortlicher sie in der Verwaltung mit „Für Mitglieder freigeben“ freischaltet. Verborgene Termine tragen in der Verwaltung das Schild „Verborgen“. Vorhandene Termine bleiben sichtbar. (Datenbank)
+- Termine lassen sich verborgen anlegen. Mitglieder sehen und buchen sie erst, wenn ein Verantwortlicher sie in der Verwaltung mit „Für Mitglieder freigeben“ freischaltet. Verborgene Termine tragen in der Verwaltung das Schild „Verborgen“. Vorhandene Termine bleiben sichtbar.
 - Hinweis im Terminformular, dass ein nachträglich verborgener Termin auch für bereits Angemeldete verschwindet.
 - Dieses Änderungsprotokoll.
 
 ### Behoben
-- Ändert ein Admin bei einem Mitglied mit wartendem Kind nur die Haltestelle, geht keine Nachrück-E-Mail mehr raus. (Datenbank)
+- Ändert ein Admin bei einem Mitglied mit wartendem Kind nur die Haltestelle, geht keine Nachrück-E-Mail mehr raus.
 
 ## [1.5.0] – 2026-12-28
 
