@@ -25,12 +25,12 @@ test('Mitglieder sehen nur ihre eigenen Daten', async ({ db }) => {
   expect(await anzahl(db, anna, 'events')).toBe(1);
 });
 
-test('Manager sehen Teilnehmer und die Abmeldeliste, aber nicht die Mitgliederliste', async ({ db }) => {
+test('Manager sehen Teilnehmer, die Abmeldeliste und die Mitgliederliste', async ({ db }) => {
   const { chef } = await verein(db);
   expect(await anzahl(db, chef, 'profiles')).toBe(4);
   expect(await anzahl(db, chef, 'signups')).toBe(2);
   expect(await anzahl(db, chef, 'cancellations')).toBe(2);
-  expect(await db.rpc(chef, 'member_list_count')).toBeNull();
+  expect(await db.rpc(chef, 'member_list_count')).toBe(1);
 });
 
 test('Admins sehen auch die Abmeldeliste', async ({ db }) => {
@@ -83,12 +83,21 @@ test('Verwaltungsfunktionen sind für Mitglieder gesperrt', async ({ db }) => {
   expect(await db.rpc(anna, 'member_list_count')).toBeNull();
 });
 
-test('normale Verantwortliche entfernen niemanden und vergeben keine Rollen, die Gruppe dürfen sie ändern', async ({ db }) => {
-  const { chef, anna } = await verein(db);
-  await expect(db.rpc(chef, 'delete_member', { uid: anna })).rejects.toThrow('keine_berechtigung');
+test('Manager verwalten Mitglieder und Vorstand, ernennen aber keine Manager oder Admins', async ({ db }) => {
+  const { chef, anna, ben } = await verein(db);
+  const chef2 = await db.verantwortlich('Zweiter');
   await expect(db.rpc(chef, 'set_member', { uid: anna, p_role: 'verantwortlich' })).rejects.toThrow('keine_berechtigung');
-  await db.rpc(chef, 'set_member', { uid: anna, p_grp: 'guggi' });
-  expect(await db.zeilen('select grp, role from public.profiles where id = $1', [anna])).toEqual([{ grp: 'guggi', role: 'mitglied' }]);
+  await expect(db.rpc(chef, 'set_member', { uid: anna, p_approver: true })).rejects.toThrow('keine_berechtigung');
+  await expect(db.rpc(chef, 'set_member', { uid: chef2, p_role: 'mitglied' })).rejects.toThrow('keine_berechtigung');
+  await expect(db.rpc(chef, 'delete_member', { uid: chef2 })).rejects.toThrow('keine_berechtigung');
+  await db.rpc(chef, 'set_member', { uid: anna, p_grp: 'guggi', p_role: 'vorstand' });
+  expect(await db.zeilen('select grp, role, approver from public.profiles where id = $1', [anna])).toEqual([{ grp: 'guggi', role: 'vorstand', approver: false }]);
+  await db.rpc(chef, 'set_member', { uid: anna, p_role: 'mitglied' });
+  await db.rpc(chef, 'set_vorstand_rechte', { p_termine: true, p_teilnehmer: false });
+  await db.rpc(chef, 'member_list_clear', {});
+  await db.rpc(chef, 'delete_member', { uid: ben });
+  expect(await db.wert('select count(*)::int from public.profiles where id = $1', [ben])).toBe(0);
+  await db.rpc(chef, 'clear_season', { before: '2000-01-01' });
 });
 
 test('normale Verantwortliche können Admins weder entfernen noch herabstufen', async ({ db }) => {

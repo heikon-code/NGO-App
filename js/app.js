@@ -63,7 +63,7 @@ async function loadAll(){
     fetchAll(()=>sb.from('signups').select('*').order('event_id').order('user_id')),
     sb.rpc('event_stats'),
     (resp||appr)?fetchAll(()=>sb.from('profiles').select('*').order('name').order('id')):Promise.resolve({data:[pr.data]}),
-    appr?sb.rpc('member_list_count'):Promise.resolve({data:null}),
+    (appr||pr.data.role==='verantwortlich')?sb.rpc('member_list_count'):Promise.resolve({data:null}),
     (appr||resp)?loadCancels():null,
     resp?fetchAll(()=>sb.from('guests').select('*').order('event_id').order('id')):Promise.resolve({data:[]}),
     sb.rpc('vorstand_rechte'),
@@ -117,6 +117,7 @@ const isResp=()=>['verantwortlich','vorstand'].includes(me()?.role);  // sieht d
 const canEdit=()=>me()?.role==='verantwortlich'||(me()?.role==='vorstand'&&!!S.vr?.termine);  // Termine anlegen, ändern, freigeben
 const canTeil=()=>me()?.role==='verantwortlich'||(me()?.role==='vorstand'&&!!S.vr?.teilnehmer);  // Rechte aufsteigend: Vorstand < Manager < Admin  // Anmeldungen anderer ändern, zuteilen, Gäste
 const ROLES=[['mitglied','Mitglied'],['vorstand','Vorstand (nur ansehen)'],['verantwortlich','Manager (Termine und Anmeldungen bearbeiten)'],['admin','Admin (alle Rechte)']];
+const isMgr=()=>me()?.role==='verantwortlich';  // Manager oder Admin: verwaltet Mitglieder, schaltet frei
 const roleKey=m=>m.role==='verantwortlich'&&m.approver?'admin':m.role;
 const roleName=m=>({mitglied:'Mitglied',vorstand:'Vorstand',verantwortlich:'Manager',admin:'Admin'})[roleKey(m)]||'Mitglied';
 const ev=id=>S.events.find(e=>e.id===id);
@@ -254,7 +255,7 @@ function renderLogin(){
     <button class="btn big" type="submit" style="margin-top:14px">Registrierung absenden</button></form>
     <div style="text-align:center;margin-top:8px"><button class="link" data-logout="1">Abbrechen</button></div>`);
   if(session&&S.profile&&S.profile.status!=='aktiv')return authShell(`<h2 style="font-size:26px">${authMode==='regdone'?'Danke für deine Registrierung!':'Noch nicht freigeschaltet'}</h2>
-    <p style="margin:6px 0 0">${authMode==='regdone'?'Der Admin wurde per E-Mail benachrichtigt. ':'Deine Registrierung ist eingegangen. '}Sobald dein Zugang freigeschaltet ist, bekommst du eine E-Mail und kannst die App nutzen.</p>
+    <p style="margin:6px 0 0">${authMode==='regdone'?'Die Manager wurden per E-Mail benachrichtigt. ':'Deine Registrierung ist eingegangen. '}Sobald dein Zugang freigeschaltet ist, bekommst du eine E-Mail und kannst die App nutzen.</p>
     <button class="btn big" data-refresh="1" style="margin-top:16px">Status prüfen</button>
     <div style="text-align:center;margin-top:8px"><button class="link" data-logout="1">Abmelden</button></div>`);
   if(session&&!S.profile)return authShell(`<h2 style="font-size:26px">Kein Profil gefunden</h2><p style="margin:6px 0 0">${esc(loadErr||'Für dieses Konto gibt es kein Profil.')}</p><button class="btn big" data-refresh="1" style="margin-top:16px">Neu laden</button><div style="text-align:center;margin-top:8px"><button class="link" data-logout="1">Abmelden</button></div>`);
@@ -425,7 +426,7 @@ function parseImport(text){
   return {rows,errs,neu:[...neu]};
 }
 function renderListe(){
-  const ed=canTeil(),appr=!!me().approver;
+  const ed=canTeil(),appr=isMgr();
   return `<div class="card"><h2>Anmeldungen exportieren</h2><p class="small" style="margin:6px 0 0">Alle Zusagen und die Warteliste aller Termine als CSV-Datei für Excel. Die Datei hat denselben Aufbau wie der Import.</p>
   <button class="btn sec" style="margin-top:10px;width:100%" data-lexp="1">CSV-Datei herunterladen</button></div>
   ${ed?`<div class="card"><h2>Anmeldungen importieren</h2>
@@ -563,18 +564,20 @@ function renderMitglieder(){
   const q=msearch.toLowerCase(),list=S.members.filter(m=>!q||m.name.toLowerCase().includes(q)||(m.email||'').toLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name));
   const nR=S.members.filter(m=>m.role==='verantwortlich').length,nV=S.members.filter(m=>m.role==='vorstand').length;
   const pend=S.pending.slice().sort((a,b)=>a.at-b.at).map(p=>{const h=Math.round((Date.now()-p.at)/36e5);return `<div class="preg"><div><b>${esc(p.name)}</b> <small class="muted">${GROUPS[p.group]||''}</small><br><small>${esc(p.email)}</small><br><small class="muted">registriert ${h<1?'gerade eben':h<24?'vor '+h+' Std.':'vor '+Math.round(h/24)+' Tag'+(Math.round(h/24)>1?'en':'')}</small></div>
-  <div class="pact"><select class="inp" id="pr${p.id}" aria-label="Rolle für ${esc(p.name)}">${ROLES.filter(([k])=>k!=='admin').map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select><button class="btn" data-approve="${p.id}">Freischalten</button><button class="link" data-reject="${p.id}">Ablehnen</button></div></div>`}).join('');
-  const appr=me()?.approver,names=S.members.filter(m=>m.approver).map(m=>esc(m.name)).join(', ')||'niemand';
+  <div class="pact"><select class="inp" id="pr${p.id}" aria-label="Rolle für ${esc(p.name)}">${ROLES.filter(([k])=>me()?.approver?k!=='admin':k==='mitglied'||k==='vorstand').map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select><button class="btn" data-approve="${p.id}">Freischalten</button><button class="link" data-reject="${p.id}">Ablehnen</button></div></div>`}).join('');
+  const appr=isMgr(),adm=!!me()?.approver,low=m=>['mitglied','vorstand'].includes(roleKey(m));
+  const mayRole=m=>m.id!==S.me&&(adm||(appr&&low(m))),roles=adm?ROLES:ROLES.filter(([k])=>k==='mitglied'||k==='vorstand');
+  const names=S.members.filter(m=>m.role==='verantwortlich'&&!m.approver).map(m=>esc(m.name)).join(', ')||S.members.filter(m=>m.approver).map(m=>esc(m.name)).join(', ')||'niemand';
   return `<div class="card"><h2>${S.members.length} Mitglieder</h2><p class="small muted" style="margin:2px 0 0">${nR} Manager und Admins · ${nV?nV+' Vorstand · ':''}${S.pending.length} Registrierung${S.pending.length===1?'':'en'} offen</p>
   <label class="l" for="mS">Suchen</label><input class="inp" id="mS" value="${esc(msearch)}" placeholder="Name oder E-Mail">
   <div style="margin-top:6px">${list.map(m=>`<div class="mrow"><div><b>${esc(m.name)}</b>${m.status==='eingeladen'?' <span class="tag warn">eingeladen</span>':''}<br><small>${esc(m.email||'')}</small></div>
   ${me()?.role==='verantwortlich'?`<select class="inp" data-mg="${m.id}" aria-label="Gruppe von ${esc(m.name)}">${Object.entries(GROUPS).map(([k,l])=>`<option value="${k}" ${m.group===k?'selected':''}>${l}</option>`).join('')}</select>`:`<small class="muted">${GROUPS[m.group]||''}</small>`}
-  ${appr&&m.id!==S.me?`<select class="inp" data-mr="${m.id}" aria-label="Rolle von ${esc(m.name)}">${ROLES.map(([k,l])=>`<option value="${k}" ${roleKey(m)===k?'selected':''}>${l}</option>`).join('')}</select>`:`<small class="muted">${roleName(m)}</small>`}${m.id===S.me||!appr?'':`<button class="link" data-mdel="${m.id}">Entfernen</button>`}</div>`).join('')||'<p class="empty">Niemand gefunden.</p>'}</div></div>
-  ${S.pending.length?(appr?`<div class="card pendcard"><h2>Neue Registrierungen (${S.pending.length})</h2><p class="small muted" style="margin:2px 0 8px">Über jede neue Registrierung bekommst du eine E-Mail. Erst nach dem Freischalten kann sich die Person anmelden.</p>${pend}</div>`:`<div class="card"><h2>Neue Registrierungen (${S.pending.length})</h2><p class="small muted" style="margin:2px 0 0">Freigeschaltet wird vom Admin (${names}).</p></div>`):''}<div class="card"><h2>Neue Mitglieder</h2><p class="small" style="margin:6px 0 0">Schick neuen Mitgliedern den Link zur App, z. B. per WhatsApp. Dort tippen sie auf „Jetzt registrieren“. ${appr?'Steht ihre E-Mail-Adresse auf der Mitgliederliste, sind sie nach der Bestätigung ihrer Adresse sofort freigeschaltet. Sonst bekommst du eine E-Mail und schaltest sie hier frei.':'Danach bekommt der Admin eine E-Mail und schaltet sie hier frei.'}</p><button class="btn big" data-copyreg="1" style="margin-top:14px">Link zur App kopieren</button></div>
+  ${mayRole(m)?`<select class="inp" data-mr="${m.id}" aria-label="Rolle von ${esc(m.name)}">${roles.map(([k,l])=>`<option value="${k}" ${roleKey(m)===k?'selected':''}>${l}</option>`).join('')}</select>`:`<small class="muted">${roleName(m)}</small>`}${mayRole(m)?`<button class="link" data-mdel="${m.id}">Entfernen</button>`:''}</div>`).join('')||'<p class="empty">Niemand gefunden.</p>'}</div></div>
+  ${S.pending.length?(appr?`<div class="card pendcard"><h2>Neue Registrierungen (${S.pending.length})</h2><p class="small muted" style="margin:2px 0 8px">Über jede neue Registrierung bekommen die Manager eine E-Mail (gibt es keinen Manager, die Admins). Erst nach dem Freischalten kann sich die Person anmelden.</p>${pend}</div>`:`<div class="card"><h2>Neue Registrierungen (${S.pending.length})</h2><p class="small muted" style="margin:2px 0 0">Freigeschaltet wird von: ${names}.</p></div>`):''}<div class="card"><h2>Neue Mitglieder</h2><p class="small" style="margin:6px 0 0">Schick neuen Mitgliedern den Link zur App, z. B. per WhatsApp. Dort tippen sie auf „Jetzt registrieren“. ${appr?'Steht ihre E-Mail-Adresse auf der Mitgliederliste, sind sie nach der Bestätigung ihrer Adresse sofort freigeschaltet. Sonst bekommen die Manager eine E-Mail und schalten sie hier frei.':'Danach bekommen die Manager eine E-Mail und schalten sie frei.'}</p><button class="btn big" data-copyreg="1" style="margin-top:14px">Link zur App kopieren</button></div>
   ${appr?`<div class="card"><h2>Rechte des Vorstands</h2><p class="small" style="margin:6px 0 0">Der Vorstand sieht die Verwaltung immer. Zusätzlich darf er:</p>
   <label class="chk" style="margin-top:8px"><input type="checkbox" id="vrT" ${S.vr?.termine?'checked':''}> Termine anlegen, bearbeiten und freigeben</label>
   <label class="chk"><input type="checkbox" id="vrP" ${S.vr?.teilnehmer?'checked':''}> Anmeldungen ändern, Plätze zuteilen und Personen ohne Konto eintragen</label>
-  <p class="small muted" style="margin:6px 0 0">Rollen vergeben, Registrierungen freischalten und Mitglieder entfernen können nur Admins.</p></div>`:''}`;
+  <p class="small muted" style="margin:6px 0 0">Manager und Admins ernennen, absetzen oder entfernen kann nur ein Admin.</p></div>`:''}`;
 }
 
 function render(){
@@ -591,7 +594,7 @@ function render(){
   const tabs=[['termine','Termine',I.cal],['meine','Meine Fahrten',I.bus]];
   if(isResp())tabs.push(['verw','Verwaltung',I.home]);
   tabs.push(['profil','Profil',I.user]);
-  $('nav').innerHTML=tabs.map(([k,l,ic])=>`<button data-v="${k}" ${view===k?'aria-current="page"':''}>${ic}${l}${k==='verw'&&S.pending.length&&me()?.approver?` <i class="cnt">${S.pending.length}</i>`:''}</button>`).join('');
+  $('nav').innerHTML=tabs.map(([k,l,ic])=>`<button data-v="${k}" ${view===k?'aria-current="page"':''}>${ic}${l}${k==='verw'&&S.pending.length&&isMgr()?` <i class="cnt">${S.pending.length}</i>`:''}</button>`).join('');
 }
 
 function go(v){view=v;render();scrollTo(0,0)}
@@ -688,10 +691,10 @@ function legalSheet(k){const v=CFG.verein||{};
   <p><b>Was wir speichern:</b> Name, E-Mail-Adresse, Gruppe (Häs, Guggi, passiv), Anzahl deiner Kinder unter 16 (ohne Namen und Geburtsdaten), Rolle in der App, deine Zu- und Absagen mit Haltestelle, Fahrt und Anzahl der mitfahrenden Kinder (ohne Namen), den Grund einer Absage, falls du einen angibst (bitte keine Angaben zur Gesundheit), sowie den Zeitpunkt deiner Zustimmung.</p>
   <p><b>Abmeldungen:</b> Warst du angemeldet und meldest dich wieder ab, speichern wir zusätzlich den Zeitpunkt. Vorstand, Manager und Admins sehen in einer Liste, wer sich von welchem Termin wieder abgemeldet hat, um die Fahrten besser planen zu können (berechtigtes Interesse, Art. 6 Abs. 1 lit. f DSGVO). Meldest du dich wieder an, wird der Eintrag gelöscht. Du kannst dem widersprechen, wende dich dazu an den Verein.</p>
   <p><b>Wozu:</b> Organisation der Fahrten und Veranstaltungen des Vereins (Art. 6 Abs. 1 lit. b und f DSGVO, Mitgliedschaft und berechtigtes Interesse an der Busplanung) und auf Grundlage deiner Einwilligung (Art. 6 Abs. 1 lit. a DSGVO).</p>
-  <p><b>Freischaltung:</b> Bei der Registrierung gleichen wir deine bestätigte E-Mail-Adresse mit der Mitgliederliste des Vereins (Vorname, Nachname, E-Mail) ab. Stimmt sie überein, wirst du automatisch freigeschaltet, sonst prüft ein Admin deine Registrierung. Die Liste sehen nur die Admins.</p>
+  <p><b>Freischaltung:</b> Bei der Registrierung gleichen wir deine bestätigte E-Mail-Adresse mit der Mitgliederliste des Vereins (Vorname, Nachname, E-Mail) ab. Stimmt sie überein, wirst du automatisch freigeschaltet, sonst prüft ein Manager deine Registrierung. Die Liste sehen nur Manager und Admins.</p>
   <p><b>Einstiegsliste:</b> Am Tag der Fahrt haken Vorstand, Manager und Admins ab, wer in den Bus eingestiegen ist (nur ja oder nein, mit Uhrzeit). Diese Haken sehen nur sie und du deinen eigenen. Sie werden mit den Anmeldungen nach der Saison gelöscht.</p>
-  <p><b>Personen ohne App-Konto:</b> Manager und Admins (und der Vorstand, wenn ein Admin es freigibt) können Personen ohne Konto (z. B. Gäste oder Mitglieder ohne Smartphone) für einen Termin eintragen. Das geht auch über den Import einer Anmeldeliste. Gespeichert werden nur der Name, die Anzahl der Kinder, die Haltestelle und, falls in der Liste angegeben, die E-Mail-Adresse. Die Adresse dient nur dazu, die Anmeldung dem Konto zuzuordnen, wenn sich die Person später registriert. Diese Personen bekommen keine E-Mails, die Einträge werden nach der Saison gelöscht.</p>
-  <p><b>Wer sieht was:</b> Mitglieder sehen nur Anzahlen. Namen der Teilnehmenden sehen nur die Manager, die Admins und der Vorstand des Vereins. Der Vorstand darf dort nur ändern, was ein Admin freigegeben hat. Die Liste der Abmeldungen sehen nur Vorstand, Manager und Admins.</p>
+  <p><b>Personen ohne App-Konto:</b> Manager und Admins (und der Vorstand, wenn ein Manager oder Admin es freigibt) können Personen ohne Konto (z. B. Gäste oder Mitglieder ohne Smartphone) für einen Termin eintragen. Das geht auch über den Import einer Anmeldeliste. Gespeichert werden nur der Name, die Anzahl der Kinder, die Haltestelle und, falls in der Liste angegeben, die E-Mail-Adresse. Die Adresse dient nur dazu, die Anmeldung dem Konto zuzuordnen, wenn sich die Person später registriert. Diese Personen bekommen keine E-Mails, die Einträge werden nach der Saison gelöscht.</p>
+  <p><b>Wer sieht was:</b> Mitglieder sehen nur Anzahlen. Namen der Teilnehmenden sehen nur die Manager, die Admins und der Vorstand des Vereins. Der Vorstand darf dort nur ändern, was ein Manager oder Admin freigegeben hat. Die Liste der Abmeldungen sehen nur Vorstand, Manager und Admins.</p>
   <p><b>Dienstleister:</b> Datenbank und Anmeldung bei Supabase (Server in Frankfurt, EU), E-Mail-Versand über Brevo (EU). Die App-Dateien werden über ${esc(v.hoster||'GitHub Pages')} ausgeliefert, dabei wird technisch bedingt deine IP-Adresse verarbeitet. Kein Tracking, keine Werbung, keine Schriften oder Bilder von fremden Servern.</p>
   <p><b>Speicherdauer:</b> Anmeldungen, eingetragene Personen ohne Konto und die Liste der Abmeldungen werden nach der Saison gelöscht, dein Konto, bis du es löschst oder austrittst.</p>
   <p><b>Deine Rechte:</b> Auskunft, Berichtigung, Löschung, Einschränkung, Widerspruch, Datenübertragbarkeit und Widerruf deiner Einwilligung. Dein Konto kannst du jederzeit selbst unter Profil löschen. Du kannst dich bei einer Datenschutz-Aufsichtsbehörde beschweren, z. B. beim Landesbeauftragten für Datenschutz Baden-Württemberg.</p>

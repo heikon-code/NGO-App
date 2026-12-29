@@ -51,8 +51,8 @@ Deshalb registrierst du dich als Erster, bevor du den Link an andere schickst:
 Damit du nicht alle einzeln freischalten musst: Unter **Verwaltung → Import/Export → Mitgliederliste für die Freischaltung** in Excel die Spalten Vorname, Nachname und E-Mail markieren, kopieren und einfügen, dann **Liste ersetzen**. Alternativ in Excel über Datei, Speichern unter, „CSV (Trennzeichen-getrennt)“ speichern und mit **CSV-Datei auswählen** hochladen. Wer sich mit einer dieser Adressen registriert, ist sofort freigeschaltet. Die Liste bitte nur dort einfügen, nicht in den Chat und nicht ins Repository.
 
 Unter **Verwaltung → Mitglieder → Link zur App kopieren** den Link z. B. per WhatsApp verschicken.
-Jede neue Registrierung kommt bei dir per E-Mail an und wird dort freigeschaltet oder abgelehnt.
-Weitere Admins: Unter Verwaltung → Mitglieder bei der Person die Rolle „Admin“ wählen. Die Rollen heißen Mitglied, Vorstand (Verwaltung nur ansehen), Manager und Admin.
+Jede neue Registrierung kommt bei den Managern per E-Mail an (gibt es noch keinen Manager, bei dir) und wird unter Verwaltung → Mitglieder freigeschaltet oder abgelehnt.
+Manager und weitere Admins: Unter Verwaltung → Mitglieder bei der Person die Rolle „Manager“ oder „Admin“ wählen. Das kann nur ein Admin. Manager verwalten danach alles andere selbst. Die Rollen heißen Mitglied, Vorstand (Verwaltung nur ansehen), Manager und Admin.
 
 ## Hoster wechseln oder eigene Domain
 
