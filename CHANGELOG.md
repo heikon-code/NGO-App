@@ -10,6 +10,12 @@ Die Versionen bis 1.5.0 wurden am 29.12.2026 aus dem Verlauf des Repositorys nac
 
 ## [Unveröffentlicht]
 
+## [1.9.1] – 2026-12-29
+
+### Geändert
+- Die Mitgliederliste für die automatische Freischaltung steht jetzt im Reiter Import/Export der Verwaltung, nicht mehr bei den Mitgliedern.
+- Im Reiter Mitglieder steht die Mitgliederübersicht mit der Suche jetzt ganz oben, neue Registrierungen und Einstellungen folgen darunter.
+
 ## [1.9.0] – 2026-12-29
 
 ### Geändert

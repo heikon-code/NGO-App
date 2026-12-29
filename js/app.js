@@ -417,7 +417,7 @@ function parseImport(text){
   return {rows,errs,neu:[...neu]};
 }
 function renderListe(){
-  const ed=canTeil();
+  const ed=canTeil(),appr=!!me().approver;
   return `<div class="card"><h2>Anmeldungen exportieren</h2><p class="small" style="margin:6px 0 0">Alle Zusagen und die Warteliste aller Termine als CSV-Datei für Excel. Die Datei hat denselben Aufbau wie der Import.</p>
   <button class="btn sec" style="margin-top:10px;width:100%" data-lexp="1">CSV-Datei herunterladen</button></div>
   ${ed?`<div class="card"><h2>Anmeldungen importieren</h2>
@@ -433,7 +433,13 @@ function renderListe(){
   <label class="btn sec" style="margin-top:10px;display:flex;align-items:center;justify-content:center;cursor:pointer">CSV-Datei auswählen<input type="file" id="liF" accept=".csv,.txt,text/csv,text/plain" style="position:absolute;width:1px;height:1px;opacity:0"></label>
   ${imp?`<div style="margin-top:12px">${imp.errs.length?`<p class="err"><b>${plural(imp.errs.length,'Fehler','Fehler')}</b>, bitte in der Datei korrigieren und neu auswählen:</p><ul class="small err" style="padding-left:18px;margin:4px 0">${imp.errs.slice(0,30).map(x=>`<li>${esc(x)}</li>`).join('')}${imp.errs.length>30?`<li>… und ${imp.errs.length-30} weitere</li>`:''}</ul>`
     :`<p><b>${plural(imp.rows.length,'Anmeldung','Anmeldungen')}</b> erkannt, davon ${imp.rows.length-imp.rows.filter(r=>!r.uid).length} von Mitgliedern mit Konto.</p>${imp.neu.length?`<p class="small">Nicht registriert (${imp.neu.length}): ${esc(imp.neu.slice(0,40).join(', '))}${imp.neu.length>40?' …':''}</p>`:''}
-    <button class="btn" style="width:100%;margin-top:8px" data-limp="1">Jetzt importieren</button>`}</div>`:''}</div>`:''}`;
+    <button class="btn" style="width:100%;margin-top:8px" data-limp="1">Jetzt importieren</button>`}</div>`:''}</div>`:''}
+  ${appr?`<div class="card"><h2>Mitgliederliste für die Freischaltung</h2><p class="small" style="margin:6px 0 0">${S.mlist?`<b>${S.mlist} E-Mail-Adressen</b> hinterlegt.`:'Noch keine Liste hinterlegt.'} Wer sich mit einer dieser Adressen registriert, wird automatisch freigeschaltet. Die Liste sieht nur, wer Registrierungen freischaltet.</p>
+  <label class="l" for="mlT">In Excel die Spalten Vorname, Nachname und E-Mail markieren, kopieren und hier einfügen</label><textarea class="inp" id="mlT" rows="5" placeholder="Max&#9;Muster&#9;max@beispiel.de"></textarea>
+  <label class="btn sec" style="margin-top:8px;display:flex;align-items:center;justify-content:center;cursor:pointer">CSV-Datei auswählen<input type="file" id="mlF" accept=".csv,.txt,text/csv,text/plain" style="position:absolute;width:1px;height:1px;opacity:0"></label>
+  <p class="small muted" style="margin:6px 0 0">In Excel: Datei, Speichern unter, „CSV (Trennzeichen-getrennt)“. Der Inhalt erscheint oben im Feld, danach „Liste ersetzen“ oder „Hinzufügen“.</p>
+  <div class="row" style="margin-top:10px"><button class="btn" data-mlimp="1">Liste ersetzen</button><button class="btn sec" data-mlimp="add">Hinzufügen</button></div>
+  ${S.mlist?`<button class="link" data-mlclear="1" style="margin-top:8px">Liste löschen</button>`:''}</div>`:''}`;
 }
 
 // Verwaltung
@@ -536,22 +542,16 @@ function renderMitglieder(){
   const pend=S.pending.slice().sort((a,b)=>a.at-b.at).map(p=>{const h=Math.round((Date.now()-p.at)/36e5);return `<div class="preg"><div><b>${esc(p.name)}</b> <small class="muted">${GROUPS[p.group]||''}</small><br><small>${esc(p.email)}</small><br><small class="muted">registriert ${h<1?'gerade eben':h<24?'vor '+h+' Std.':'vor '+Math.round(h/24)+' Tag'+(Math.round(h/24)>1?'en':'')}</small></div>
   <div class="pact"><select class="inp" id="pr${p.id}" aria-label="Rolle für ${esc(p.name)}">${ROLES.filter(([k])=>k!=='admin').map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select><button class="btn" data-approve="${p.id}">Freischalten</button><button class="link" data-reject="${p.id}">Ablehnen</button></div></div>`}).join('');
   const appr=me()?.approver,names=S.members.filter(m=>m.approver).map(m=>esc(m.name)).join(', ')||'niemand';
-  return `${S.pending.length?(appr?`<div class="card pendcard"><h2>Neue Registrierungen (${S.pending.length})</h2><p class="small muted" style="margin:2px 0 8px">Über jede neue Registrierung bekommst du eine E-Mail. Erst nach dem Freischalten kann sich die Person anmelden.</p>${pend}</div>`:`<div class="card"><h2>Neue Registrierungen (${S.pending.length})</h2><p class="small muted" style="margin:2px 0 0">Freigeschaltet wird vom Admin (${names}).</p></div>`):''}<div class="card"><h2>Neue Mitglieder</h2><p class="small" style="margin:6px 0 0">Schick neuen Mitgliedern den Link zur App, z. B. per WhatsApp. Dort tippen sie auf „Jetzt registrieren“. ${appr?'Steht ihre E-Mail-Adresse auf der Mitgliederliste, sind sie nach der Bestätigung ihrer Adresse sofort freigeschaltet. Sonst bekommst du eine E-Mail und schaltest sie hier frei.':'Danach bekommt der Admin eine E-Mail und schaltet sie hier frei.'}</p><button class="btn big" data-copyreg="1" style="margin-top:14px">Link zur App kopieren</button></div>
-  ${appr?`<div class="card"><h2>Mitgliederliste</h2><p class="small" style="margin:6px 0 0">${S.mlist?`<b>${S.mlist} E-Mail-Adressen</b> hinterlegt.`:'Noch keine Liste hinterlegt.'} Wer sich mit einer dieser Adressen registriert, wird automatisch freigeschaltet. Die Liste sieht nur, wer Registrierungen freischaltet.</p>
-  <label class="l" for="mlT">In Excel die Spalten Vorname, Nachname und E-Mail markieren, kopieren und hier einfügen</label><textarea class="inp" id="mlT" rows="5" placeholder="Max&#9;Muster&#9;max@beispiel.de"></textarea>
-  <label class="btn sec" style="margin-top:8px;display:flex;align-items:center;justify-content:center;cursor:pointer">CSV-Datei auswählen<input type="file" id="mlF" accept=".csv,.txt,text/csv,text/plain" style="position:absolute;width:1px;height:1px;opacity:0"></label>
-  <p class="small muted" style="margin:6px 0 0">In Excel: Datei, Speichern unter, „CSV (Trennzeichen-getrennt)“. Der Inhalt erscheint oben im Feld, danach „Liste ersetzen“ oder „Hinzufügen“.</p>
-  <div class="row" style="margin-top:10px"><button class="btn" data-mlimp="1">Liste ersetzen</button><button class="btn sec" data-mlimp="add">Hinzufügen</button></div>
-  ${S.mlist?`<button class="link" data-mlclear="1" style="margin-top:8px">Liste löschen</button>`:''}</div>`:''}
-  ${appr?`<div class="card"><h2>Rechte des Vorstands</h2><p class="small" style="margin:6px 0 0">Der Vorstand sieht die Verwaltung immer. Zusätzlich darf er:</p>
-  <label class="chk" style="margin-top:8px"><input type="checkbox" id="vrT" ${S.vr?.termine?'checked':''}> Termine anlegen, bearbeiten und freigeben</label>
-  <label class="chk"><input type="checkbox" id="vrP" ${S.vr?.teilnehmer?'checked':''}> Anmeldungen ändern, Plätze zuteilen und Personen ohne Konto eintragen</label>
-  <p class="small muted" style="margin:6px 0 0">Rollen vergeben, Registrierungen freischalten und Mitglieder entfernen können nur Admins.</p></div>`:''}
-  <div class="card"><h2>${S.members.length} Mitglieder</h2><p class="small muted" style="margin:2px 0 0">${nR} Verantwortliche · ${nV?nV+' Vorstand · ':''}${S.pending.length} Registrierung${S.pending.length===1?'':'en'} offen</p>
+  return `<div class="card"><h2>${S.members.length} Mitglieder</h2><p class="small muted" style="margin:2px 0 0">${nR} Verantwortliche · ${nV?nV+' Vorstand · ':''}${S.pending.length} Registrierung${S.pending.length===1?'':'en'} offen</p>
   <label class="l" for="mS">Suchen</label><input class="inp" id="mS" value="${esc(msearch)}" placeholder="Name oder E-Mail">
   <div style="margin-top:6px">${list.map(m=>`<div class="mrow"><div><b>${esc(m.name)}</b>${m.status==='eingeladen'?' <span class="tag warn">eingeladen</span>':''}<br><small>${esc(m.email||'')}</small></div>
   ${me()?.role==='verantwortlich'?`<select class="inp" data-mg="${m.id}" aria-label="Gruppe von ${esc(m.name)}">${Object.entries(GROUPS).map(([k,l])=>`<option value="${k}" ${m.group===k?'selected':''}>${l}</option>`).join('')}</select>`:`<small class="muted">${GROUPS[m.group]||''}</small>`}
-  ${appr&&m.id!==S.me?`<select class="inp" data-mr="${m.id}" aria-label="Rolle von ${esc(m.name)}">${ROLES.map(([k,l])=>`<option value="${k}" ${roleKey(m)===k?'selected':''}>${l}</option>`).join('')}</select>`:`<small class="muted">${roleName(m)}</small>`}${m.id===S.me||!appr?'':`<button class="link" data-mdel="${m.id}">Entfernen</button>`}</div>`).join('')||'<p class="empty">Niemand gefunden.</p>'}</div></div>`;
+  ${appr&&m.id!==S.me?`<select class="inp" data-mr="${m.id}" aria-label="Rolle von ${esc(m.name)}">${ROLES.map(([k,l])=>`<option value="${k}" ${roleKey(m)===k?'selected':''}>${l}</option>`).join('')}</select>`:`<small class="muted">${roleName(m)}</small>`}${m.id===S.me||!appr?'':`<button class="link" data-mdel="${m.id}">Entfernen</button>`}</div>`).join('')||'<p class="empty">Niemand gefunden.</p>'}</div></div>
+  ${S.pending.length?(appr?`<div class="card pendcard"><h2>Neue Registrierungen (${S.pending.length})</h2><p class="small muted" style="margin:2px 0 8px">Über jede neue Registrierung bekommst du eine E-Mail. Erst nach dem Freischalten kann sich die Person anmelden.</p>${pend}</div>`:`<div class="card"><h2>Neue Registrierungen (${S.pending.length})</h2><p class="small muted" style="margin:2px 0 0">Freigeschaltet wird vom Admin (${names}).</p></div>`):''}<div class="card"><h2>Neue Mitglieder</h2><p class="small" style="margin:6px 0 0">Schick neuen Mitgliedern den Link zur App, z. B. per WhatsApp. Dort tippen sie auf „Jetzt registrieren“. ${appr?'Steht ihre E-Mail-Adresse auf der Mitgliederliste, sind sie nach der Bestätigung ihrer Adresse sofort freigeschaltet. Sonst bekommst du eine E-Mail und schaltest sie hier frei.':'Danach bekommt der Admin eine E-Mail und schaltet sie hier frei.'}</p><button class="btn big" data-copyreg="1" style="margin-top:14px">Link zur App kopieren</button></div>
+  ${appr?`<div class="card"><h2>Rechte des Vorstands</h2><p class="small" style="margin:6px 0 0">Der Vorstand sieht die Verwaltung immer. Zusätzlich darf er:</p>
+  <label class="chk" style="margin-top:8px"><input type="checkbox" id="vrT" ${S.vr?.termine?'checked':''}> Termine anlegen, bearbeiten und freigeben</label>
+  <label class="chk"><input type="checkbox" id="vrP" ${S.vr?.teilnehmer?'checked':''}> Anmeldungen ändern, Plätze zuteilen und Personen ohne Konto eintragen</label>
+  <p class="small muted" style="margin:6px 0 0">Rollen vergeben, Registrierungen freischalten und Mitglieder entfernen können nur Admins.</p></div>`:''}`;
 }
 
 function render(){

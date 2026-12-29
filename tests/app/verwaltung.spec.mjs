@@ -61,10 +61,13 @@ test('normale Verantwortliche sehen die Abmeldeliste nicht', async ({ page, echt
   await expect(page.getByRole('button', { name: 'Abmeldungen' })).toHaveCount(0);
 });
 
-test('Mitgliederliste aus Excel einfügen und als CSV hochladen', async ({ page, echt }) => {
+test('Mitgliederliste im Reiter Import/Export einfügen und als CSV hochladen', async ({ page, echt }) => {
   await anmelden(page, await admin(echt));
   await reiter(page, 'Verwaltung').click();
   await page.getByRole('button', { name: /^Mitglieder/ }).click();
+  await expect(page.getByLabel(/In Excel die Spalten/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Import/Export' }).click();
+  await expect(page.getByRole('heading', { name: 'Mitgliederliste für die Freischaltung' })).toBeVisible();
   await page.getByLabel(/In Excel die Spalten/).fill('Vorname\tNachname\tE-Mail\nMax\tMuster\tMax@Beispiel.test\nEva\tOhne\teva@@beispiel');
   await page.getByRole('button', { name: 'Liste ersetzen' }).click();
   await expect(dialog(page)).toContainText('1 Adressen übernommen, insgesamt 1');
