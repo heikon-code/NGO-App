@@ -264,3 +264,22 @@ test('Anmeldungen importieren mit Vorschau und wieder exportieren', async ({ pag
     '08.01.2027;Importumzug;Otto Opa;otto@beispiel.test;Warteliste;0;Sonne, Kirchzarten;;',
   ]);
 });
+
+test('Export: Werte, die Excel als Formel lesen würde, werden als Text geschrieben und beim Import zurückgelesen', async ({ page, echt }) => {
+  const heidi = await admin(echt);
+  await echt.termin({ title: 'Formelumzug', date: '2027-01-08', seats: 10 });
+  await anmelden(page, heidi);
+  await reiter(page, 'Verwaltung').click();
+  await page.getByRole('button', { name: 'Import/Export' }).click();
+  const csv = (txt) => ({ name: 'liste.csv', mimeType: 'text/csv', buffer: Buffer.from(txt) });
+  await page.locator('#liF').setInputFiles(csv('Datum;Termin;Name;E-Mail;Anmeldung;Kinder;Einstieg;Ausstieg;Fahrt\n08.01.2027;Formelumzug;=1+1 Test;;Bus;0;1;;\n'));
+  await page.getByRole('button', { name: 'Jetzt importieren' }).click();
+  await expect(page.getByRole('status')).toContainText('Importiert');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV-Datei herunterladen' }).click()]);
+  const text = (await (await import('node:fs/promises')).readFile(await dl.path(), 'utf8')).replace(/^\uFEFF/, '');
+  expect(text).toContain(";'=1+1 Test;");
+  await page.locator('#liF').setInputFiles(csv(text));
+  await page.getByRole('button', { name: 'Jetzt importieren' }).click();
+  await expect(page.getByRole('status')).toContainText('Importiert');
+  expect(await echt.zeilen(`select name from public.guests`)).toEqual([{ name: '=1+1 Test' }]);
+});

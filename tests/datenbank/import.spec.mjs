@@ -13,8 +13,8 @@ test('Import: Mitglieder per E-Mail, andere als nicht registriert, ohne E-Mails,
     zeile(eid, { email: 'otto@beispiel.test', name: 'Otto Opa', mode: 'warte' }),
     zeile(eid, { name: 'Ida Ohnemail', mode: 'ohne' }),
   ];
-  expect(await db.rpc(admin, 'import_signups', { p_rows: JSON.stringify(rows) })).toEqual({ mitglieder: 1, ohne_konto: 2 });
-  expect(await db.rpc(admin, 'import_signups', { p_rows: JSON.stringify(rows) })).toEqual({ mitglieder: 1, ohne_konto: 2 });
+  expect(await db.rpc(admin, 'import_signups', { p_rows: JSON.stringify(rows) })).toEqual({ mitglieder: 1, ohne_konto: 2, hatte_abgesagt: 0 });
+  expect(await db.rpc(admin, 'import_signups', { p_rows: JSON.stringify(rows) })).toEqual({ mitglieder: 1, ohne_konto: 2, hatte_abgesagt: 0 });
   expect(await db.anmeldung(eid, anna)).toMatchObject({ status: 'an', kids: 1, hin: 0, rueck: 3 });
   expect(await db.zeilen('select name, email, status, hin from public.guests order by name')).toEqual([
     { name: 'Ida Ohnemail', email: null, status: 'an', hin: null },
@@ -41,4 +41,19 @@ test('nicht registrierte Person registriert sich später: Anmeldung wandert zum 
   await db.c.query('update public.profiles set status = $2 where id = $1', [neu, 'aktiv']);
   expect(await db.anmeldung(eid, neu)).toMatchObject({ status: 'warte', hin: 0 });
   expect(await db.wert('select count(*)::int from public.guests')).toBe(0);
+});
+
+test('Import: Gast ohne E-Mail bekommt später seine Adresse, kein zweiter Eintrag', async ({ db }) => {
+  const admin = await db.admin(), eid = await db.termin();
+  await db.rpc(admin, 'import_signups', { p_rows: JSON.stringify([zeile(eid, { name: 'Otto Opa' })]) });
+  await db.rpc(admin, 'import_signups', { p_rows: JSON.stringify([zeile(eid, { name: 'otto opa', email: 'otto@beispiel.test', kids: 0 })]) });
+  expect(await db.zeilen('select name, email from public.guests')).toEqual([{ name: 'otto opa', email: 'otto@beispiel.test' }]);
+});
+
+test('Import meldet niemanden wieder an, der selbst abgesagt hat', async ({ db }) => {
+  const admin = await db.admin(), anna = await db.mitglied('Anna'), eid = await db.termin();
+  await db.rpc(anna, 'book', { eid, mode: 'nicht', p_why: 'krank' });
+  const r = await db.rpc(admin, 'import_signups', { p_rows: JSON.stringify([zeile(eid, { uid: anna, name: 'Anna' })]) });
+  expect(r).toEqual({ mitglieder: 0, ohne_konto: 0, hatte_abgesagt: 1 });
+  expect((await db.anmeldung(eid, anna)).status).toBe('ab');
 });

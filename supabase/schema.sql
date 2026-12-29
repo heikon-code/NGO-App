@@ -485,10 +485,13 @@ declare
   g uuid;
   n_mem int := 0;
   n_gast int := 0;
+  n_ab int := 0;
+  old_st text;
 begin
   if not (public.me_approver() or public.vorstand_darf('teilnehmer')) then raise exception 'keine_berechtigung'; end if;
   if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) > 3000 then raise exception 'zu_viele_zeilen'; end if;
-  for r in select * from jsonb_array_elements(p_rows) loop
+  -- Termine immer in derselben Reihenfolge sperren (keine gegenseitige Blockade mit anderen Vorgängen)
+  for r in select x.v from jsonb_array_elements(p_rows) with ordinality as x(v, n) order by (x.v->>'eid')::bigint, x.n loop
     select * into e from public.events where id = (r->>'eid')::bigint for update;
     if not found then raise exception 'termin_unbekannt'; end if;
     m := r->>'mode';
@@ -515,6 +518,9 @@ begin
       select id into u from public.profiles where lower(email) = em and status = 'aktiv';
     end if;
     if u is not null then
+      -- Wer selbst abgesagt hat, wird durch eine Liste nicht wieder angemeldet
+      select status into old_st from public.signups where event_id = e.id and user_id = u;
+      if old_st = 'ab' then n_ab := n_ab + 1; continue; end if;
       insert into public.signups (event_id, user_id, status, kids, hin, rueck, fahrt)
         values (e.id, u, st, k, h, rk, f)
         on conflict (event_id, user_id) do update set status = excluded.status, kids = excluded.kids, hin = excluded.hin,
@@ -524,8 +530,15 @@ begin
     else
       nm := left(trim(coalesce(r->>'name', '')), 80);
       if length(nm) < 2 then raise exception 'name_fehlt'; end if;
-      select id into g from public.guests x where x.event_id = e.id
-        and ((em is not null and lower(x.email) = em) or (em is null and lower(x.name) = lower(nm))) limit 1;
+      g := null;
+      if em is not null then
+        select id into g from public.guests x where x.event_id = e.id and lower(x.email) = em limit 1;
+        if g is null then  -- vorher ohne E-Mail eingetragen: gleiche Person, Adresse ergänzen
+          select id into g from public.guests x where x.event_id = e.id and x.email is null and lower(x.name) = lower(nm) limit 1;
+        end if;
+      else
+        select id into g from public.guests x where x.event_id = e.id and lower(x.name) = lower(nm) limit 1;
+      end if;
       if g is null then
         insert into public.guests (event_id, name, email, status, kids, hin, rueck, fahrt)
           values (e.id, nm, em, st, k, h, rk, f);
@@ -537,7 +550,7 @@ begin
       n_gast := n_gast + 1;
     end if;
   end loop;
-  return jsonb_build_object('mitglieder', n_mem, 'ohne_konto', n_gast);
+  return jsonb_build_object('mitglieder', n_mem, 'ohne_konto', n_gast, 'hatte_abgesagt', n_ab);
 end;
 $$;
 

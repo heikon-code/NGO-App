@@ -352,8 +352,9 @@ let imp=null;  // {rows, errs, neu, text}
 function csvCells(line,sep){const out=[];let cur='',q=false;for(let i=0;i<line.length;i++){const ch=line[i];
   if(q){if(ch==='"'){if(line[i+1]==='"'){cur+='"';i++}else q=false}else cur+=ch}
   else if(ch==='"')q=true;else if(ch===sep){out.push(cur.trim());cur=''}else cur+=ch}
-  out.push(cur.trim());return out}
-const csvVal=v=>{v=String(v??'');return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  out.push(cur.trim());return out.map(c=>/^'[=+\-@]/.test(c)?c.slice(1):c)}
+const csvVal=v=>{v=String(v??'');if(/^[=+\-@\t\r]/.test(v))v="'"+v;  // Excel soll Text nicht als Formel lesen
+  return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
 const deDate=s=>{const[y,m,d]=s.split('-');return d+'.'+m+'.'+y};
 function exportCsv(){
   const lines=[LCOLS.join(';')];
@@ -415,7 +416,7 @@ function renderListe(){
   <li><b>Anmeldung</b> Bus, Privat oder Warteliste, <b>Kinder</b> Anzahl (leer = 0)</li>
   <li><b>Einstieg</b> und <b>Ausstieg</b> Name oder Nummer der Haltestelle (1 = erste), Ausstieg leer = ohne Rückfahrt, bei Privat beide leer</li>
   <li><b>Fahrt</b> 1 oder 2 nur bei Terminen mit zwei Abfahrtszeiten</li></ul>
-  <p class="small muted" style="margin:6px 0 0">Wer schon angemeldet ist, wird mit der Zeile aus der Datei überschrieben, doppelt angelegt wird niemand. Es gehen keine E-Mails raus. Die Busplätze werden beim Import nicht geprüft, bitte danach die Belegung ansehen.</p>
+  <p class="small muted" style="margin:6px 0 0">Wer schon angemeldet ist, wird mit der Zeile aus der Datei überschrieben, doppelt angelegt wird niemand. Mitglieder, die selbst abgesagt haben, bleiben abgesagt. Es gehen keine E-Mails raus. Die Busplätze werden beim Import nicht geprüft, bitte danach die Belegung ansehen.</p>
   <label class="btn sec" style="margin-top:10px;display:flex;align-items:center;justify-content:center;cursor:pointer">CSV-Datei auswählen<input type="file" id="liF" accept=".csv,.txt,text/csv,text/plain" style="position:absolute;width:1px;height:1px;opacity:0"></label>
   ${imp?`<div style="margin-top:12px">${imp.errs.length?`<p class="err"><b>${plural(imp.errs.length,'Fehler','Fehler')}</b>, bitte in der Datei korrigieren und neu auswählen:</p><ul class="small err" style="padding-left:18px;margin:4px 0">${imp.errs.slice(0,30).map(x=>`<li>${esc(x)}</li>`).join('')}${imp.errs.length>30?`<li>… und ${imp.errs.length-30} weitere</li>`:''}</ul>`
     :`<p><b>${plural(imp.rows.length,'Anmeldung','Anmeldungen')}</b> erkannt, davon ${imp.rows.length-imp.rows.filter(r=>!r.uid).length} von Mitgliedern mit Konto.</p>${imp.neu.length?`<p class="small">Nicht registriert (${imp.neu.length}): ${esc(imp.neu.slice(0,40).join(', '))}${imp.neu.length>40?' …':''}</p>`:''}
@@ -728,7 +729,7 @@ document.addEventListener('click',evn=>{
   if(ds.vt){vtab=ds.vt;if(ds.vt!=='neu')editing=null;return render()}
   if(ds.pub)return act(async()=>{const {error}=await sb.from('events').update({visible:true}).eq('id',Number(ds.pub));if(error)throw error;await reload();toast('Freigegeben, Mitglieder sehen den Termin jetzt')});
   if(ds.lexp)return exportCsv();
-  if(ds.limp&&imp&&!imp.errs.length)return act(async()=>{const r=await rpc('import_signups',{p_rows:imp.rows});imp=null;await reload();toast(`Importiert: ${r.mitglieder} mit Konto, ${r.ohne_konto} nicht registriert`)});
+  if(ds.limp&&imp&&!imp.errs.length)return act(async()=>{const r=await rpc('import_signups',{p_rows:imp.rows});imp=null;await reload();toast(`Importiert: ${r.mitglieder} mit Konto, ${r.ohne_konto} nicht registriert`+(r.hatte_abgesagt?`, ${r.hatte_abgesagt} übersprungen (hatten selbst abgesagt)`:''))});
   if(ds.adm){adm=ds.adm;atab='bus';tsearch='';return go('verw')}
   if(ds.admback){adm=null;return go('verw')}
   if(ds.at){atab=ds.at;return render()}
