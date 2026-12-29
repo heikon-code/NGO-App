@@ -488,7 +488,7 @@ declare
   n_ab int := 0;
   old_st text;
 begin
-  if not (public.me_approver() or public.vorstand_darf('teilnehmer')) then raise exception 'keine_berechtigung'; end if;
+  if not (public.me_resp() or public.vorstand_darf('teilnehmer')) then raise exception 'keine_berechtigung'; end if;
   if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) > 3000 then raise exception 'zu_viele_zeilen'; end if;
   -- Termine immer in derselben Reihenfolge sperren (keine gegenseitige Blockade mit anderen Vorgängen)
   for r in select x.v from jsonb_array_elements(p_rows) with ordinality as x(v, n) order by (x.v->>'eid')::bigint, x.n loop
@@ -583,7 +583,7 @@ declare
   h int;
   new_id uuid := gid;
 begin
-  if not (public.me_approver() or public.vorstand_darf('teilnehmer')) then raise exception 'keine_berechtigung'; end if;
+  if not (public.me_resp() or public.vorstand_darf('teilnehmer')) then raise exception 'keine_berechtigung'; end if;
   select * into e from public.events where events.id = eid for update;
   if not found then raise exception 'termin_unbekannt'; end if;
   if gid is not null then
@@ -649,7 +649,7 @@ declare
   h int;
   txt text;
 begin
-  if not (public.me_approver() or public.vorstand_darf('teilnehmer')) then raise exception 'keine_berechtigung'; end if;
+  if not (public.me_resp() or public.vorstand_darf('teilnehmer')) then raise exception 'keine_berechtigung'; end if;
   select * into e from public.events where id = eid for update;
   if not found then raise exception 'termin_unbekannt'; end if;
   select * into p from public.profiles where id = uid and status = 'aktiv';
@@ -1037,10 +1037,10 @@ create policy signups_select on public.signups for select to authenticated
 drop policy if exists guests_select on public.guests;
 create policy guests_select on public.guests for select to authenticated using (public.me_view());
 
--- Abmeldungen: nur Admins. Jedes Mitglied darf die eigenen Einträge abrufen (Auskunftsrecht)
+-- Abmeldungen: Vorstand, Manager und Admins. Jedes Mitglied darf die eigenen Einträge abrufen (Auskunftsrecht)
 drop policy if exists cancellations_select on public.cancellations;
 create policy cancellations_select on public.cancellations for select to authenticated
-  using (user_id = auth.uid() or public.me_approver() or (public.me_view() and not public.me_resp()));  -- Vorstand sieht die Abmeldungen nur lesend
+  using (user_id = auth.uid() or public.me_view());
 
 -- Funktionen: nur angemeldete Nutzer dürfen sie aufrufen, interne gar nicht
 revoke execute on all functions in schema public from public, anon;

@@ -60,9 +60,11 @@ test('wartet niemand, kann man einen freien Platz direkt buchen', async ({ db })
   expect(await db.bus(ben, eid)).toBe('bus');
 });
 
-test('nur Admins teilen zu und bearbeiten Anmeldungen', async ({ db }) => {
+test('Manager und Admins teilen zu und bearbeiten Anmeldungen, Mitglieder nicht', async ({ db }) => {
   const chef = await db.verantwortlich(), anna = await db.mitglied('Anna'), ben = await db.mitglied('Ben'), eid = await db.termin();
-  for (const wer of [chef, anna]) await expect(db.rpc(wer, 'admin_set_signup', { eid, uid: ben, mode: 'bus', p_hin: 0 })).rejects.toThrow('keine_berechtigung');
+  await expect(db.rpc(anna, 'admin_set_signup', { eid, uid: ben, mode: 'bus', p_hin: 0 })).rejects.toThrow('keine_berechtigung');
+  await db.rpc(chef, 'admin_set_signup', { eid, uid: ben, mode: 'bus', p_hin: 0 });
+  expect(await db.wert('select status from public.signups where event_id = $1 and user_id = $2', [eid, ben])).toBe('an');
 });
 
 test('Admin: Kinder, fährt privat, Warteliste; Kindergrenze gilt für den Admin nicht', async ({ db }) => {

@@ -29,7 +29,8 @@ test('Gäste: Namen sehen nur Verantwortliche, ändern nur Admins, keine E-Mails
   expect(await db.wert('select count(*)::int from net.http_request_queue')).toBe(0);
   expect((await db.als(anna, 'select * from public.guests')).rows).toEqual([]);
   expect((await db.als(chef, 'select name from public.guests')).rows).toEqual([{ name: 'Gast Gabi' }]);
-  await expect(db.rpc(chef, 'admin_set_guest', { eid, gid: null, p_name: 'X Y', mode: 'bus', p_hin: 0 })).rejects.toThrow('keine_berechtigung');
+  await db.rpc(chef, 'admin_set_guest', { eid, gid: null, p_name: 'Gast Manni', mode: 'bus', p_hin: 0 });
+  expect((await db.als(chef, 'select name from public.guests order by name')).rows).toEqual([{ name: 'Gast Gabi' }, { name: 'Gast Manni' }]);
   await expect(db.als(admin, `insert into public.guests (event_id, name, status) values ($1, 'Direkt', 'an')`, [eid])).rejects.toThrow();
   await db.c.query(`update public.events set date = current_date - 10 where id = $1`, [eid]);
   await db.rpc(admin, 'clear_season', { before: new Date().toISOString().slice(0, 10) });

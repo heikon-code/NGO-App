@@ -66,13 +66,14 @@ test('Admins: Personen ohne Konto und Mitglieder nur auf Fahrten, die es gibt', 
   await expect(db.rpc(admin, 'admin_set_signup', { eid, uid: anna, mode: 'bus', p_fahrt: 3 })).rejects.toThrow('fahrt_unbekannt');
 });
 
-test('Personen ohne Konto: nur Verantwortliche sehen sie, nur Admins ändern sie', async ({ db }) => {
+test('Personen ohne Konto: nur Manager und Admins sehen und ändern sie', async ({ db }) => {
   const admin = await db.admin(), chef = await db.verantwortlich(), anna = await db.mitglied('Anna'), offen = await db.mitglied('Offen', { status: 'offen' }), eid = await db.termin();
   const gid = await db.rpc(admin, 'admin_set_guest', { eid, gid: null, p_name: 'Opa Otto', mode: 'bus' });
   for (const [wer, n] of [[admin, 1], [chef, 1], [anna, 0], [offen, 0]]) expect((await db.als(wer, 'select * from public.guests')).rowCount).toBe(n);
-  for (const wer of [chef, anna, offen]) {
+  for (const wer of [anna, offen]) {
     await expect(db.rpc(wer, 'admin_set_guest', { eid, gid, p_name: 'Falsch', mode: 'nicht' })).rejects.toThrow('keine_berechtigung');
     await expect(db.rpc(wer, 'admin_set_signup', { eid, uid: anna, mode: 'nicht' })).rejects.toThrow('keine_berechtigung');
     await expect(db.als(wer, 'delete from public.guests')).rejects.toThrow('permission denied');
   }
+  await expect(db.als(chef, 'delete from public.guests')).rejects.toThrow('permission denied');
 });

@@ -53,12 +53,17 @@ test('Busplan, Teilnehmer und Abmeldungen', async ({ page, echt }) => {
   await expect(page.getByRole('heading', { name: 'Abmeldungen (1)' })).toBeVisible();
 });
 
-test('normale Verantwortliche sehen die Abmeldeliste nicht', async ({ page, echt }) => {
+test('Manager sehen die Abmeldeliste und ändern Anmeldungen', async ({ page, echt }) => {
   await admin(echt);
+  const anna = await echt.konto('Anna Muster'), eid = await echt.termin({ title: 'Managerumzug', seats: 10 });
+  await (await echt.verbindung(anna)).rpc('book', { eid: Number(eid), mode: 'bus', p_hin: 0, p_rueck: 3 });
   await anmelden(page, await echt.konto('Vera Verantwortlich', { role: 'verantwortlich' }));
   await reiter(page, 'Verwaltung').click();
   await expect(page.getByRole('button', { name: 'Neuer Termin' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Abmeldungen' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Abmeldungen' })).toBeVisible();
+  await page.getByRole('button', { name: /Managerumzug/ }).click();
+  await page.getByRole('button', { name: 'Teilnehmer' }).click();
+  await expect(page.getByRole('button', { name: 'Anna Muster ändern' })).toBeVisible();
 });
 
 test('Mitgliederliste im Reiter Import/Export einfügen und als CSV hochladen', async ({ page, echt }) => {
@@ -227,6 +232,7 @@ test('Vorstand sieht die Verwaltung nur lesend, Admin schaltet Rechte frei und v
   await page.getByRole('button', { name: 'Mitglieder' }).click();
   await page.getByLabel('Anmeldungen ändern, Plätze zuteilen').check();
   await expect(page.getByRole('status')).toContainText('Rechte des Vorstands gespeichert');
+  await expect(page.getByLabel('Rolle von Anna Muster').locator('option')).toHaveText(['Mitglied', 'Vorstand (nur ansehen)', 'Manager (Termine und Anmeldungen bearbeiten)', 'Admin (alle Rechte)']);
   await page.getByLabel('Rolle von Anna Muster').selectOption('admin');
   await expect(page.getByRole('status')).toContainText('Rolle gespeichert');
   expect(await echt.wert(`select role || '/' || approver from public.profiles where name = 'Anna Muster'`)).toBe('verantwortlich/true');

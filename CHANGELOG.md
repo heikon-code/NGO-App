@@ -10,6 +10,13 @@ Die Versionen bis 1.5.0 wurden am 29.12.2026 aus dem Verlauf des Repositorys nac
 
 ## [Unveröffentlicht]
 
+### Geändert
+- Die Rolle „Verantwortlich“ heißt in der App jetzt „Manager“. Die Rechte bleiben gleich, Mitglied, Vorstand und Admin heißen weiter so.
+- Die Rechte bauen aufeinander auf: Mitglied, Vorstand, Manager, Admin. Jede Rolle kann alles, was die Rolle davor kann.
+- Manager dürfen jetzt immer Anmeldungen anderer ändern, Plätze zuteilen, Personen ohne Konto eintragen und Anmeldungen importieren. Bisher ging das nur für Admins.
+- Manager sehen jetzt auch die Liste der Abmeldungen.
+- Hinweise und Datenschutzerklärung entsprechend angepasst.
+
 ## [1.9.1] – 2026-12-29
 
 ### Geändert
