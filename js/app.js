@@ -66,7 +66,8 @@ async function loadAll(){
     appr?sb.rpc('member_list_count'):Promise.resolve({data:null}),
     (appr||resp)?loadCancels():null,
     resp?fetchAll(()=>sb.from('guests').select('*').order('event_id').order('id')):Promise.resolve({data:[]}),
-    sb.rpc('vorstand_rechte')]);
+    sb.rpc('vorstand_rechte'),
+    resp?loadCheckins():null]);
   for(const r of [evs,sus,st,mem,ml,gs])if(r.error)throw r.error;
   S.mlist=ml.data;S.vr=vr?.data||{};
   S.events=evs.data.map(mapEvent);
@@ -80,6 +81,12 @@ async function loadAll(){
   S.me=uid;
 }
 // Abmeldungen nach einer Zusage: für Vorstand, Manager und Admins. Fehlt die Tabelle noch, läuft der Rest der App normal weiter
+// Einstiegsliste am Tag der Fahrt. Noch nicht gespeicherte Haken (schlechter Empfang) bleiben sichtbar.
+async function loadCheckins(){
+  const {data,error}=await fetchAll(()=>sb.from('checkins').select('event_id,dir,user_id,guest_id').order('event_id').order('dir').order('user_id').order('guest_id'));
+  if(error){console.error(error);return}
+  const n=new Set(data.map(r=>r.event_id+'|'+r.dir+'|'+(r.user_id||'g:'+r.guest_id)));
+  ckPend.forEach((on,k)=>{on?n.add(k):n.delete(k)});ck=n}
 async function loadCancels(){
   const {data,error}=await fetchAll(()=>sb.from('cancellations').select('*').order('event_id').order('user_id'));
   if(error){console.error(error);cancels={err:/^(42P01|PGRST205)$/.test(error.code||'')?'setup':errText(error)};return}
@@ -99,6 +106,7 @@ function renderDown(){const m=new Date().getMonth()+1,off=m>=4&&m<=10;
   :`<h2 style="font-size:26px">Gerade nicht erreichbar</h2><p style="margin:6px 0 0">Die App erreicht ihren Server im Moment nicht. Das liegt nicht an deinem Handy. Bitte versuch es in ein paar Minuten noch einmal.${off?' Außerhalb der Fasnachtssaison macht die App auch Sommerpause.':''}</p><button class="btn big" data-refresh="1" style="margin-top:16px">Neu laden</button>`)}
 
 // Ansicht
+let ck=new Set(),ckPend=new Map(),edir='hin',efahrt=0,eOnly=false;  // Einstiegsliste: Schlüssel termin|hin/rueck|person
 let view='termine',filter='alle',vtab='termine',adm=null,atab='bus',editing=null,done=null,offerId=null,msearch='',tsearch='',bk=null,cancels=null;
 const $=id=>document.getElementById(id);
 const me=()=>S.members.find(m=>m.id===S.me);
@@ -478,13 +486,28 @@ function renderAdm(){
   const e=ev(adm);if(!e){adm=null;return renderVerw()}
   const t=tally(e),d=pd(e.date),h=times(e.hin),r=times(e.rueck);
   const tiles=`<div class="tiles"><div class="t-bus"><b>${e.bus?used(e)+'/'+e.seats:t.an}</b><span>${e.bus?'Bus':'dabei'}</span></div><div class="t-wait"><b>${t.wait+t.offer}</b><span>Warteliste</span></div><div><b>${e.bus?t.ohne:t.kids}</b><span>${e.bus?'ohne Bus':'Kinder'}</span></div></div>`;
-  const tabs=`<div class="seg light" style="margin-top:14px">${[['bus','Busplan'],['teil','Teilnehmer'],['abs',(waitList(e).length?`Warteliste (${waitList(e).length}) · `:'')+(absagen(e).length?`Absagen (${absagen(e).length})`:'Absagen')]].map(([k,l])=>`<button data-at="${k}" aria-pressed="${atab===k}">${l}</button>`).join('')}</div>`;
+  const tabs=`<div class="seg light" style="margin-top:14px">${[['bus','Busplan'],...(e.bus?[['ein','Einstieg']]:[]),['teil','Teilnehmer'],['abs',(waitList(e).length?`Warteliste (${waitList(e).length}) · `:'')+(absagen(e).length?`Absagen (${absagen(e).length})`:'Absagen')]].map(([k,l])=>`<button data-at="${k}" aria-pressed="${atab===k}">${l}</button>`).join('')}</div>`;
   let body='';
   if(atab==='bus'){
     if(!e.bus)body='<div class="card"><p style="margin:0">Für diesen Termin fährt kein Bus. Treffpunkt vor Ort.</p></div>';
     else{const c=stopCounts(e);
       body=h.map((hv,f)=>`<section class="card"><h2 style="font-size:20px">Hinfahrt${h.length>1?' '+(f+1):''} · Abfahrt ${uhr(hv)}</h2><table>${hinStops(e).map(({i,n,m,off})=>{const cnt=who(e).filter(mb=>{const x=sg(e.id,mb.id);return onBus(x)&&Number(x.hin)===i&&(x.fahrt||0)===f}).reduce((s,mb)=>s+1+(sg(e.id,mb.id).kids||0),0);return off&&!cnt?'':`<tr><td>${i+1} · ${esc(n)} <small>${dot(addMin(hv,m))}</small></td><td class="n">${cnt}</td></tr>`}).join('')}</table></section>`).join('')
       +`<section class="card" style="margin-top:10px"><h2 style="font-size:20px">Rückfahrt · ${r.length?r.map(uhr).join(' / '):'offen'}</h2><table>${rueckStops(e).map(({i,n,off})=>off&&!c.downs[i]?'':`<tr><td>${i+1} · ${esc(n)}</td><td class="n">${c.downs[i]}</td></tr>`).join('')}</table>${c.noRet?`<div class="small muted" style="margin-top:4px">${plural(c.noRet,'Person','Personen')} ohne Rückfahrt</div>`:''}</section>`;}
+  }else if(atab==='ein'&&e.bus){
+    const hv=times(e.hin),f=Math.min(efahrt,Math.max(0,hv.length-1)),hin=edir==='hin';
+    const riders=who(e).map(m=>[m,sg(e.id,m.id)]).filter(([m,x])=>onBus(x)&&(hin?(hv.length<2||(x.fahrt||0)===f):(x.rueck!==''&&x.rueck!=null)));
+    const k=m=>e.id+'|'+edir+'|'+m.id,cnt=rs=>rs.reduce((a,[m,x])=>a+1+(x.kids||0),0);
+    const tot=cnt(riders),drin=cnt(riders.filter(([m])=>ck.has(k(m))));
+    const row=([m,x])=>{const on=ck.has(k(m));return `<button class="ckrow${on?' on':''}${ckPend.has(k(m))?' pend':''}" data-ck="${esc(m.id)}" aria-pressed="${on}"><span class="box" aria-hidden="true">${on?'✓':''}</span><span class="nm">${esc(m.name)}${x.kids?` <small>+${plural(x.kids,'Kind','Kinder')}</small>`:''}${m.guest?' <small class="muted">ohne App-Konto</small>':''}</span></button>`};
+    const groups=(hin?hinStops(e):rueckStops(e)).map(st=>{const rs=riders.filter(([m,x])=>Number(hin?x.hin:x.rueck)===st.i).sort((a,b)=>a[0].name.localeCompare(b[0].name,'de'));
+      const shown=eOnly?rs.filter(([m])=>!ck.has(k(m))):rs;
+      return rs.length?`<section class="card" style="margin-top:10px"><h2 style="font-size:18px">${st.i+1} · ${esc(st.n)} <small class="muted">${cnt(rs.filter(([m])=>ck.has(k(m))))}/${cnt(rs)}</small></h2>${shown.map(row).join('')||'<p class="small muted" style="margin:6px 0 0">Alle da.</p>'}</section>`:''}).join('');
+    body=`<div class="seg light" style="margin-top:0;margin-bottom:2px">${[['hin','Hinfahrt'],['rueck','Rückfahrt']].map(([d,l])=>`<button data-edir="${d}" aria-pressed="${edir===d}">${l}</button>`).join('')}</div>
+    ${hin&&hv.length>1?`<div class="seg light" style="margin-top:8px">${hv.map((t,i)=>`<button data-efahrt="${i}" aria-pressed="${f===i}">Fahrt ${i+1} · ${uhr(t)}</button>`).join('')}</div>`:''}
+    <div class="card cksum" style="margin-top:10px"><b>${drin} von ${plural(tot,'Person','Personen')}</b> im Bus${tot-drin?` · <span class="miss">${tot-drin} fehlen</span>`:tot?' · alle da':''}
+    <label class="chk" style="margin-top:4px"><input type="checkbox" id="eOnly" ${eOnly?'checked':''}> Nur Fehlende zeigen</label>
+    <p class="small muted" style="margin:2px 0 0">Tippe beim Einsteigen auf den Namen. Kinder zählen mit. Mehrere Helfer können gleichzeitig abhaken, die Liste aktualisiert sich von selbst.</p></div>
+    ${groups||'<div class="card"><p style="margin:0">Niemand für diese Fahrt angemeldet.</p></div>'}`;
   }else if(atab==='teil'){
     const all=who(e).filter(m=>sg(e.id,m.id)?.s==='an'),tq=tsearch.toLowerCase(),ins=all.filter(m=>!tq||m.name.toLowerCase().includes(tq));
     body=`<label class="l" for="tS" style="margin-top:0">Suchen</label><input class="inp" id="tS" value="${esc(tsearch)}" placeholder="Name" style="margin-bottom:10px">
@@ -666,6 +689,7 @@ function legalSheet(k){const v=CFG.verein||{};
   <p><b>Abmeldungen:</b> Warst du angemeldet und meldest dich wieder ab, speichern wir zusätzlich den Zeitpunkt. Vorstand, Manager und Admins sehen in einer Liste, wer sich von welchem Termin wieder abgemeldet hat, um die Fahrten besser planen zu können (berechtigtes Interesse, Art. 6 Abs. 1 lit. f DSGVO). Meldest du dich wieder an, wird der Eintrag gelöscht. Du kannst dem widersprechen, wende dich dazu an den Verein.</p>
   <p><b>Wozu:</b> Organisation der Fahrten und Veranstaltungen des Vereins (Art. 6 Abs. 1 lit. b und f DSGVO, Mitgliedschaft und berechtigtes Interesse an der Busplanung) und auf Grundlage deiner Einwilligung (Art. 6 Abs. 1 lit. a DSGVO).</p>
   <p><b>Freischaltung:</b> Bei der Registrierung gleichen wir deine bestätigte E-Mail-Adresse mit der Mitgliederliste des Vereins (Vorname, Nachname, E-Mail) ab. Stimmt sie überein, wirst du automatisch freigeschaltet, sonst prüft ein Admin deine Registrierung. Die Liste sehen nur die Admins.</p>
+  <p><b>Einstiegsliste:</b> Am Tag der Fahrt haken Vorstand, Manager und Admins ab, wer in den Bus eingestiegen ist (nur ja oder nein, mit Uhrzeit). Diese Haken sehen nur sie und du deinen eigenen. Sie werden mit den Anmeldungen nach der Saison gelöscht.</p>
   <p><b>Personen ohne App-Konto:</b> Manager und Admins (und der Vorstand, wenn ein Admin es freigibt) können Personen ohne Konto (z. B. Gäste oder Mitglieder ohne Smartphone) für einen Termin eintragen. Das geht auch über den Import einer Anmeldeliste. Gespeichert werden nur der Name, die Anzahl der Kinder, die Haltestelle und, falls in der Liste angegeben, die E-Mail-Adresse. Die Adresse dient nur dazu, die Anmeldung dem Konto zuzuordnen, wenn sich die Person später registriert. Diese Personen bekommen keine E-Mails, die Einträge werden nach der Saison gelöscht.</p>
   <p><b>Wer sieht was:</b> Mitglieder sehen nur Anzahlen. Namen der Teilnehmenden sehen nur die Manager, die Admins und der Vorstand des Vereins. Der Vorstand darf dort nur ändern, was ein Admin freigegeben hat. Die Liste der Abmeldungen sehen nur Vorstand, Manager und Admins.</p>
   <p><b>Dienstleister:</b> Datenbank und Anmeldung bei Supabase (Server in Frankfurt, EU), E-Mail-Versand über Brevo (EU). Die App-Dateien werden über ${esc(v.hoster||'GitHub Pages')} ausgeliefert, dabei wird technisch bedingt deine IP-Adresse verarbeitet. Kein Tracking, keine Werbung, keine Schriften oder Bilder von fremden Servern.</p>
@@ -746,6 +770,14 @@ document.addEventListener('click',evn=>{
   if(ds.adm){adm=ds.adm;atab='bus';tsearch='';return go('verw')}
   if(ds.admback){adm=null;return go('verw')}
   if(ds.at){atab=ds.at;return render()}
+  if(ds.edir){edir=ds.edir;return render()}
+  if(ds.efahrt){efahrt=Number(ds.efahrt);return render()}
+  if(ds.ck){const e=ev(adm),m=e&&who(e).find(x=>x.id===ds.ck);if(!m)return;
+    const k=e.id+'|'+edir+'|'+m.id,on=!ck.has(k);on?ck.add(k):ck.delete(k);ckPend.set(k,on);render();
+    rpc('set_checkin',{eid:Number(e.id),p_dir:edir,p_on:on,uid:m.guest?null:m.id,gid:m.guest?m.gid:null})
+      .then(()=>{if(ckPend.get(k)===on){ckPend.delete(k);render()}})
+      .catch(err=>{console.error(err);if(ckPend.get(k)!==on)return;ckPend.delete(k);on?ck.delete(k):ck.add(k);render();toast(m.name+': nicht gespeichert. '+errText(err))});
+    return}
   if(ds.copy)return copyList(ds.copy);
   if(ds.edit){editing=ds.edit;adm=null;vtab='neu';return go('verw')}
   if(ds.del){const e=ev(ds.del);return openSheet(`<h2>Termin löschen?</h2><p>„${esc(e.title)}“ und alle Anmeldungen dazu werden gelöscht.</p><div class="stack"><button class="btn big" style="background:var(--no)" data-delok="${e.id}">Ja, löschen</button><button class="btn sec" data-close>Abbrechen</button></div>`,'Termin löschen')}
@@ -755,6 +787,7 @@ document.addEventListener('click',evn=>{
 });
 document.addEventListener('change',evn=>{
   const el=evn.target;
+  if(el.id==='eOnly'){eOnly=el.checked;return render()}
   if(am&&el.id==='amG'){am.gname=el.value;return}
   if(am&&el.id==='amU'){am.uid=el.value;const x=sg(am.eid,am.uid);am.kids=x?.kids||0;return renderAdminEdit()}
   if(am&&el.id==='amH'){am.hin=Number(el.value);return}
@@ -819,6 +852,8 @@ async function boot(){
   await reload();booted=true;render();
   if(!session&&!down)checkDown().then(d=>{if(d==='pause'){down=d;render()}});
   setInterval(()=>{if(down&&document.visibilityState==='visible')reload()},60000);
+  // Einstiegsliste: alle 10 Sekunden die Haken der anderen Helfer holen
+  setInterval(async()=>{if(document.visibilityState!=='visible'||view!=='verw'||!adm||atab!=='ein'||busy||ckPend.size)return;const vor=[...ck].join();await loadCheckins();if([...ck].join()!==vor&&view==='verw'&&atab==='ein')render()},10000);
   if(location.hash&&/access_token|error/.test(location.hash)){
     if(/error_description/.test(location.hash))toast('Der Link ist abgelaufen oder wurde schon benutzt. Bitte fordere einen neuen an.');
     history.replaceState(null,'',location.pathname+location.search)}

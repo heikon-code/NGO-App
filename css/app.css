@@ -229,3 +229,11 @@ dl.facts2 dd{margin:0}
 .ev.dim .hd,.ev.dim .facts{opacity:.55;filter:grayscale(1)}
 .band .xw{color:var(--waitink);font-weight:600}
 hr.sep{border:0;border-top:3px solid var(--ink);opacity:.35;margin:26px 0 4px}
+/* Einstiegsliste */
+.ckrow{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:8px 2px;border:0;border-top:1px solid var(--line2);background:none;text-align:left}
+.ckrow:first-of-type{border-top:0}
+.ckrow .box{flex:none;width:30px;height:30px;border:2px solid var(--border2);border-radius:8px;display:grid;place-items:center;font-weight:700;color:#fff;background:#fff}
+.ckrow.on .box{background:var(--haes);border-color:var(--haes)}
+.ckrow.on .nm{color:var(--mute)}
+.ckrow.pend{opacity:.6}
+.cksum b{font-size:17px}.cksum .miss{color:var(--no);font-weight:600}

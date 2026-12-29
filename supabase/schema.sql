@@ -177,6 +177,18 @@ create table if not exists public.cancellations (
   primary key (event_id, user_id)
 );
 
+-- Einstiegsliste am Tag der Fahrt: wer ist im Bus (Hin- oder Rückfahrt). Ein Eintrag = eingestiegen.
+-- Gilt für Mitglieder (user_id) oder Personen ohne Konto (guest_id), mit Kindern.
+create table if not exists public.checkins (
+  event_id   bigint not null references public.events (id) on delete cascade,
+  dir        text   not null check (dir in ('hin','rueck')),
+  user_id    uuid references public.profiles (id) on delete cascade,
+  guest_id   uuid references public.guests (id) on delete cascade,
+  at         timestamptz not null default now(),
+  check ((user_id is null) <> (guest_id is null))
+);
+create unique index if not exists checkins_eins on public.checkins (event_id, dir, coalesce(user_id, guest_id));
+
 -- ------------------------------------------------------------
 -- Hilfsfunktionen für die Zugriffsregeln
 -- ------------------------------------------------------------
@@ -910,11 +922,33 @@ end;
 $$;
 
 -- Anmeldungen nach der Saison löschen (Datensparsamkeit). Aufruf durch den Admin.
+-- Einstieg abhaken oder zurücknehmen. Setzt den Zustand (kein Umschalten), damit mehrere Helfer
+-- gleichzeitig und bei Wiederholungen nach schlechtem Empfang dasselbe Ergebnis bekommen.
+create or replace function public.set_checkin(eid bigint, p_dir text, p_on boolean, uid uuid default null, gid uuid default null)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.me_view() then raise exception 'keine_berechtigung'; end if;
+  if p_dir not in ('hin','rueck') or ((uid is null) = (gid is null)) then raise exception 'ungueltig'; end if;
+  if not exists (select 1 from public.events where id = eid and bus) then raise exception 'termin_unbekannt'; end if;
+  if p_on then
+    if uid is not null and not exists (select 1 from public.signups where event_id = eid and user_id = uid and status = 'an' and hin is not null)
+       or gid is not null and not exists (select 1 from public.guests where event_id = eid and id = gid and status = 'an' and hin is not null) then
+      raise exception 'nicht_im_bus';
+    end if;
+    insert into public.checkins (event_id, dir, user_id, guest_id) values (eid, p_dir, uid, gid)
+      on conflict (event_id, dir, coalesce(user_id, guest_id)) do nothing;
+  else
+    delete from public.checkins where event_id = eid and dir = p_dir and coalesce(user_id, guest_id) = coalesce(uid, gid);
+  end if;
+end;
+$$;
+
 create or replace function public.clear_season(before date) returns integer
 language plpgsql security definer set search_path = '' as $$
 declare n int;
 begin
   if not public.me_approver() then raise exception 'keine_berechtigung'; end if;
+  delete from public.checkins c using public.events e where e.id = c.event_id and e.date < before;
   delete from public.signups s using public.events e where e.id = s.event_id and e.date < before;
   get diagnostics n = row_count;
   delete from public.cancellations c using public.events e where e.id = c.event_id and e.date < before;
@@ -994,6 +1028,7 @@ alter table public.signups  enable row level security;
 alter table public.member_list enable row level security;
 alter table public.guests enable row level security;
 alter table public.cancellations enable row level security;
+alter table public.checkins enable row level security;
 alter table public.mail_counts enable row level security;
 
 revoke all on public.settings from anon, authenticated;
@@ -1011,6 +1046,8 @@ grant update (notify_email, kids_u16) on public.profiles to authenticated;
 grant select, insert, update, delete on public.events to authenticated;
 grant select on public.signups to authenticated;
 grant select on public.cancellations to authenticated;
+revoke all on public.checkins from anon, authenticated;
+grant select on public.checkins to authenticated;
 
 drop policy if exists profiles_select on public.profiles;
 create policy profiles_select on public.profiles for select to authenticated
@@ -1042,6 +1079,11 @@ drop policy if exists cancellations_select on public.cancellations;
 create policy cancellations_select on public.cancellations for select to authenticated
   using (user_id = auth.uid() or public.me_view());
 
+-- Einstiegsliste: sehen Vorstand, Manager und Admins, jedes Mitglied den eigenen Eintrag
+drop policy if exists checkins_select on public.checkins;
+create policy checkins_select on public.checkins for select to authenticated
+  using (user_id = auth.uid() or public.me_view());
+
 -- Funktionen: nur angemeldete Nutzer dürfen sie aufrufen, interne gar nicht
 revoke execute on all functions in schema public from public, anon;
 grant execute on function public.book(bigint, text, int, int, int, int, text, boolean) to authenticated;
@@ -1059,6 +1101,7 @@ grant execute on function public.set_member(uuid, text, text, boolean) to authen
 grant execute on function public.delete_member(uuid) to authenticated;
 grant execute on function public.delete_me() to authenticated;
 grant execute on function public.clear_season(date) to authenticated;
+grant execute on function public.set_checkin(bigint, text, boolean, uuid, uuid) to authenticated;
 grant execute on function public.me_active() to authenticated;
 grant execute on function public.me_resp() to authenticated;
 grant execute on function public.me_view() to authenticated;
