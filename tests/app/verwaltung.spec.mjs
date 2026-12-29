@@ -237,3 +237,30 @@ test('Vorstand sieht die Verwaltung nur lesend, Admin schaltet Rechte frei und v
   await expect(page.getByRole('button', { name: 'Anna Muster ändern' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Termin bearbeiten' })).toHaveCount(0);
 });
+
+test('Anmeldungen importieren mit Vorschau und wieder exportieren', async ({ page, echt }) => {
+  const heidi = await admin(echt), anna = await echt.konto('Anna Muster');
+  await echt.termin({ title: 'Importumzug', date: '2027-01-08', seats: 10, kids: true });
+  await anmelden(page, heidi);
+  await reiter(page, 'Verwaltung').click();
+  await page.getByRole('button', { name: 'Import/Export' }).click();
+  const csv = (txt) => ({ name: 'liste.csv', mimeType: 'text/csv', buffer: Buffer.from('\uFEFF' + txt) });
+  await page.locator('#liF').setInputFiles(csv('Datum;Termin;Name;E-Mail;Anmeldung;Kinder;Einstieg;Ausstieg;Fahrt\n08.01.2027;Importumzug;Anna Muster;' + anna.email + ';Bus;1;1;4;\n08.01.2027;;Otto Opa;otto@beispiel.test;Warteliste;0;Sonne, Kirchzarten;;\n09.01.2027;Gibtsnicht;X Y;;Bus;0;1;;\n'));
+  await expect(page.locator('#app')).toContainText('Zeile 4: Kein Termin am 09.01.2027');
+  await expect(page.getByRole('button', { name: 'Jetzt importieren' })).toHaveCount(0);
+  await page.locator('#liF').setInputFiles(csv('Datum;Termin;Name;E-Mail;Anmeldung;Kinder;Einstieg;Ausstieg;Fahrt\n08.01.2027;Importumzug;Anna Muster;' + anna.email + ';Bus;1;1;4;\n08.01.2027;;Otto Opa;otto@beispiel.test;Warteliste;0;Sonne, Kirchzarten;;\n'));
+  await expect(page.locator('#app')).toContainText('2 Anmeldungen');
+  await expect(page.locator('#app')).toContainText('Nicht registriert (1): Otto Opa');
+  await page.getByRole('button', { name: 'Jetzt importieren' }).click();
+  await expect(page.getByRole('status')).toContainText('Importiert: 1 mit Konto, 1 nicht registriert');
+  expect(await echt.wert(`select kids from public.signups s join public.profiles p on p.id = s.user_id where p.name = 'Anna Muster'`)).toBe(1);
+  expect(await echt.wert(`select status from public.guests where name = 'Otto Opa'`)).toBe('warte');
+
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV-Datei herunterladen' }).click()]);
+  const text = (await (await import('node:fs/promises')).readFile(await dl.path(), 'utf8')).replace(/^\uFEFF/, '');
+  expect(text.split('\r\n')).toEqual([
+    'Datum;Termin;Name;E-Mail;Anmeldung;Kinder;Einstieg;Ausstieg;Fahrt',
+    '08.01.2027;Importumzug;Anna Muster;' + anna.email + ';Bus;1;Grundschule, Oberried;Grundschule, Oberried;',
+    '08.01.2027;Importumzug;Otto Opa;otto@beispiel.test;Warteliste;0;Sonne, Kirchzarten;;',
+  ]);
+});

@@ -118,6 +118,8 @@ create table if not exists public.guests (
   updated_at timestamptz not null default now()
 );
 create index if not exists guests_event on public.guests (event_id);
+-- Aus einer Liste importierte Personen: E-Mail-Adresse, damit sie nach der Registrierung zum Konto wandern
+alter table public.guests add column if not exists email text check (email is null or length(email) <= 200);
 
 -- Abfahrtszeiten sind reiner Text ohne Sonderzeichen
 update public.events set hin = regexp_replace(hin, '[<>&"'']', '', 'g'), rueck = regexp_replace(rueck, '[<>&"'']', '', 'g')
@@ -462,6 +464,100 @@ drop trigger if exists signups_track_cancellation on public.signups;
 create trigger signups_track_cancellation after insert or update or delete on public.signups
   for each row execute function public.track_cancellation();
 
+
+-- Anmeldungen aus einer Liste übernehmen (CSV in der App). Keine E-Mails, keine Doppelten:
+-- Mitglied mit Konto wird überschrieben, Person ohne Konto anhand E-Mail oder Name wiedergefunden.
+-- p_rows: [{"eid":1,"uid":null,"name":"Max Muster","email":"max@x.de","mode":"bus|ohne|warte","kids":0,"hin":0,"rueck":3,"fahrt":0}, ...]
+create or replace function public.import_signups(p_rows jsonb) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  r jsonb;
+  e public.events%rowtype;
+  u uuid;
+  m text;
+  k int;
+  h int;
+  rk int;
+  f int;
+  em text;
+  nm text;
+  st text;
+  g uuid;
+  n_mem int := 0;
+  n_gast int := 0;
+begin
+  if not (public.me_approver() or public.vorstand_darf('teilnehmer')) then raise exception 'keine_berechtigung'; end if;
+  if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) > 3000 then raise exception 'zu_viele_zeilen'; end if;
+  for r in select * from jsonb_array_elements(p_rows) loop
+    select * into e from public.events where id = (r->>'eid')::bigint for update;
+    if not found then raise exception 'termin_unbekannt'; end if;
+    m := r->>'mode';
+    if m not in ('bus','ohne','warte') then raise exception 'unbekannter_modus'; end if;
+    k := case when e.kids then greatest(0, least(8, coalesce((r->>'kids')::int, 0))) else 0 end;
+    f := coalesce((r->>'fahrt')::int, 0);
+    if m = 'ohne' then h := null; rk := null; f := 0;
+    else
+      if not e.bus then raise exception 'kein_bus'; end if;
+      h := coalesce((r->>'hin')::int, 0); rk := (r->>'rueck')::int;
+      if not public.stop_ok(e.stops, 'hin', h) or (rk is not null and not public.stop_ok(e.stops, 'rueck', rk)) then
+        raise exception 'haltestelle_unbekannt';
+      end if;
+      if not public.fahrt_ok(e.hin, f) then raise exception 'fahrt_unbekannt'; end if;
+    end if;
+    st := case when m = 'warte' then 'warte' else 'an' end;
+    em := nullif(lower(trim(coalesce(r->>'email', ''))), '');
+    if em is not null and (length(em) > 200 or em !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$') then raise exception 'email_ungueltig'; end if;
+    u := null;
+    if r->>'uid' is not null then
+      select id into u from public.profiles where id = (r->>'uid')::uuid and status = 'aktiv';
+      if u is null then raise exception 'nicht_gefunden'; end if;
+    elsif em is not null then
+      select id into u from public.profiles where lower(email) = em and status = 'aktiv';
+    end if;
+    if u is not null then
+      insert into public.signups (event_id, user_id, status, kids, hin, rueck, fahrt)
+        values (e.id, u, st, k, h, rk, f)
+        on conflict (event_id, user_id) do update set status = excluded.status, kids = excluded.kids, hin = excluded.hin,
+          rueck = excluded.rueck, fahrt = excluded.fahrt, why = '', offer_at = null, extra = 0, extra_at = null, extra_offer_at = null,
+          updated_at = now(), created_at = case when public.signups.status = excluded.status then public.signups.created_at else now() end;
+      n_mem := n_mem + 1;
+    else
+      nm := left(trim(coalesce(r->>'name', '')), 80);
+      if length(nm) < 2 then raise exception 'name_fehlt'; end if;
+      select id into g from public.guests x where x.event_id = e.id
+        and ((em is not null and lower(x.email) = em) or (em is null and lower(x.name) = lower(nm))) limit 1;
+      if g is null then
+        insert into public.guests (event_id, name, email, status, kids, hin, rueck, fahrt)
+          values (e.id, nm, em, st, k, h, rk, f);
+      else
+        update public.guests x set name = nm, email = coalesce(em, x.email), status = st, kids = k, hin = h, rueck = rk, fahrt = f,
+          created_at = case when x.status = st then x.created_at else now() end, updated_at = now()
+        where x.id = g;
+      end if;
+      n_gast := n_gast + 1;
+    end if;
+  end loop;
+  return jsonb_build_object('mitglieder', n_mem, 'ohne_konto', n_gast);
+end;
+$$;
+
+-- Wer importiert wurde und sich später registriert: Anmeldungen wandern beim Freischalten zum Konto
+create or replace function public.guests_to_member() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.status = 'aktiv' and old.status is distinct from 'aktiv' and coalesce(new.email, '') <> '' then
+    insert into public.signups (event_id, user_id, status, kids, hin, rueck, fahrt, created_at)
+      select g.event_id, new.id, g.status, g.kids, g.hin, g.rueck, g.fahrt, g.created_at
+      from public.guests g where lower(g.email) = lower(new.email)
+      on conflict (event_id, user_id) do nothing;
+    delete from public.guests g where lower(g.email) = lower(new.email);
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists profiles_guests_to_member on public.profiles;
+create trigger profiles_guests_to_member after update of status on public.profiles
+  for each row execute function public.guests_to_member();
 
 -- Admin trägt einen Gast ohne Konto ein oder ändert ihn. mode 'bus' | 'ohne' | 'warte' | 'nicht' (= löschen)
 create or replace function public.admin_set_guest(eid bigint, gid uuid, p_name text, mode text, p_kids int default 0,
@@ -938,6 +1034,8 @@ revoke execute on all functions in schema public from public, anon;
 grant execute on function public.book(bigint, text, int, int, int, int, text, boolean) to authenticated;
 grant execute on function public.admin_set_signup(bigint, uuid, text, int, int, int, int) to authenticated;
 grant execute on function public.admin_set_guest(bigint, uuid, text, text, int, int, int, int) to authenticated;
+grant execute on function public.import_signups(jsonb) to authenticated;
+revoke execute on function public.guests_to_member() from authenticated;
 grant execute on function public.drop_extra(bigint) to authenticated;
 grant execute on function public.withdraw(bigint) to authenticated;
 grant execute on function public.event_stats() to authenticated;
