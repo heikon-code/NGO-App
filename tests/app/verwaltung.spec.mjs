@@ -203,3 +203,37 @@ test('Termin verborgen anlegen und später für Mitglieder freigeben', async ({ 
   await reiter(page, 'Termine').click();
   await expect(karte(page, 'Geheimumzug')).toBeVisible();
 });
+
+test('Vorstand sieht die Verwaltung nur lesend, Admin schaltet Rechte frei und vergibt Rollen', async ({ page, echt }) => {
+  const heidi = await admin(echt), vera = await echt.konto('Vera Vorstand', { role: 'vorstand' }), anna = await echt.konto('Anna Muster');
+  const eid = await echt.termin({ title: 'Vorstandsumzug', seats: 10 });
+  await (await echt.verbindung(anna)).rpc('book', { eid: Number(eid), mode: 'bus', p_hin: 0, p_rueck: 3 });
+  await anmelden(page, vera);
+  await reiter(page, 'Verwaltung').click();
+  await expect(page.getByRole('button', { name: 'Neuer Termin' })).toHaveCount(0);
+  await page.getByRole('button', { name: /Vorstandsumzug/ }).click();
+  await page.getByRole('button', { name: 'Teilnehmer' }).click();
+  await expect(page.locator('#app')).toContainText('Anna Muster');
+  await expect(page.getByRole('button', { name: 'Anna Muster ändern' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Termin bearbeiten' })).toHaveCount(0);
+  await reiter(page, 'Profil').click();
+  await abmelden(page);
+
+  await anmelden(page, heidi);
+  await reiter(page, 'Verwaltung').click();
+  await page.getByRole('button', { name: 'Mitglieder' }).click();
+  await page.getByLabel('Anmeldungen ändern, Plätze zuteilen').check();
+  await expect(page.getByRole('status')).toContainText('Rechte des Vorstands gespeichert');
+  await page.getByLabel('Rolle von Anna Muster').selectOption('admin');
+  await expect(page.getByRole('status')).toContainText('Rolle gespeichert');
+  expect(await echt.wert(`select role || '/' || approver from public.profiles where name = 'Anna Muster'`)).toBe('verantwortlich/true');
+  await reiter(page, 'Profil').click();
+  await abmelden(page);
+
+  await anmelden(page, vera);
+  await reiter(page, 'Verwaltung').click();
+  await page.getByRole('button', { name: /Vorstandsumzug/ }).click();
+  await page.getByRole('button', { name: 'Teilnehmer' }).click();
+  await expect(page.getByRole('button', { name: 'Anna Muster ändern' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Termin bearbeiten' })).toHaveCount(0);
+});
