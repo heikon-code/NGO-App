@@ -10,8 +10,10 @@ Die Versionen bis 1.5.0 wurden am 29.12.2026 aus dem Verlauf des Repositorys nac
 
 ## [Unveröffentlicht]
 
+## [1.7.0] – 2026-12-29 (Datenbank)
+
 ### Neu
-- Neue Rolle „Vorstand“: sieht die Verwaltung mit Teilnehmerlisten, Busplanung und verborgenen Terminen, kann dort aber nichts ändern. Auch die Liste der Abmeldungen sieht der Vorstand. Für die eigenen Fahrten meldet sich der Vorstand wie jedes Mitglied an und ab. (Datenbank)
+- Neue Rolle „Vorstand“: sieht die Verwaltung mit Teilnehmerlisten, Busplanung und verborgenen Terminen, kann dort aber nichts ändern. Auch die Liste der Abmeldungen sieht der Vorstand. Für die eigenen Fahrten meldet sich der Vorstand wie jedes Mitglied an und ab.
 - Admins stellen unter Verwaltung, Mitglieder ein, was der Vorstand zusätzlich darf: Termine anlegen, bearbeiten und freigeben sowie Anmeldungen ändern, Plätze zuteilen und Personen ohne Konto eintragen. Anfangs ist beides aus.
 - Rollen vergeben Admins jetzt über eine Auswahl pro Mitglied: Mitglied, Vorstand, Verantwortlich oder Admin. Die eigene Rolle kann niemand selbst ändern, so bleibt immer ein Admin.
 
