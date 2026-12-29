@@ -218,7 +218,7 @@ dl.facts2 dd{margin:0}
 .alt{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px;margin-top:6px}
 .err{color:var(--no);font-weight:600;font-size:14px;min-height:0}
 /* Verwaltung: Reiter nach Textbreite, Liste der Abmeldungen */
-.seg.vt{grid-auto-columns:auto}
+.seg.vt{display:flex;flex-wrap:wrap}.seg.vt button{flex:1 1 auto;white-space:nowrap}
 .cancels td.n{white-space:nowrap}
 .cancels td.n small{font-weight:400}
 @media(max-width:480px){.seg.vt{gap:0}.seg.vt button{font-size:13px;padding:0 3px}}
