@@ -22,6 +22,8 @@ insert into public.settings (key, value) values
   ('sender_email', ''),
   ('sender_name',  'Narrengilde Oberried'),
   -- Feste Haltestellen, gleiche Reihenfolge wie in js/config.js (für E-Mail-Texte und die Prüfung der Auswahl)
+  -- Was der Vorstand zusätzlich zum Ansehen darf (stellt ein Admin in der App ein)
+  ('vorstand_rechte', '{"termine":false,"teilnehmer":false}'),
   ('haltestellen', '{"hin":["Grundschule, Oberried","Weilersbacher Weg, Oberried","Sonne, Kirchzarten"],"rueck":["Kreisverkehr, Zarten","Grundschule, Kirchzarten","Weilersbacher Weg, Oberried","Grundschule, Oberried"]}')
 on conflict (key) do nothing;
 
@@ -31,7 +33,7 @@ create table if not exists public.profiles (
   email        text not null,
   name         text not null default '',
   grp          text not null default 'haes' check (grp in ('haes','guggi','beides','passiv')),
-  role         text not null default 'mitglied' check (role in ('mitglied','verantwortlich')),
+  role         text not null default 'mitglied' check (role in ('mitglied','verantwortlich','vorstand')),
   approver     boolean not null default false,  -- bekommt E-Mails zu Registrierungen und schaltet frei
   status       text not null default 'offen' check (status in ('offen','aktiv')),
   consent_at   timestamptz,                     -- Zustimmung zu den Datenschutzhinweisen
@@ -181,6 +183,29 @@ language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.profiles where id = auth.uid() and status = 'aktiv');
 $$;
 
+-- Rolle Vorstand: sieht die Verwaltung, ändert dort aber nichts
+alter table public.profiles drop constraint if exists profiles_role_check;
+alter table public.profiles add constraint profiles_role_check check (role in ('mitglied','verantwortlich','vorstand'));
+
+-- Darf die Verwaltung sehen (Verantwortliche und Vorstand), nur lesend
+create or replace function public.me_view() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and status = 'aktiv' and role in ('verantwortlich','vorstand'));
+$$;
+
+-- Darf der Vorstand das? recht: 'termine' (Termine anlegen, bearbeiten, freigeben) oder 'teilnehmer' (Anmeldungen ändern, zuteilen, Gäste eintragen)
+create or replace function public.vorstand_darf(recht text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and status = 'aktiv' and role = 'vorstand')
+    and coalesce(((select value from public.settings where key = 'vorstand_rechte')::jsonb ->> recht)::boolean, false);
+$$;
+
+-- Einstellungen lesen: für alle Freigeschalteten
+create or replace function public.vorstand_rechte() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select case when public.me_active() then coalesce((select value from public.settings where key = 'vorstand_rechte')::jsonb, '{}'::jsonb) end;
+$$;
+
 create or replace function public.me_resp() returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.profiles where id = auth.uid() and status = 'aktiv' and role = 'verantwortlich');
@@ -322,7 +347,7 @@ declare
 begin
   if not public.me_active() then raise exception 'nicht_freigeschaltet'; end if;
   select * into e from public.events where id = eid for update;  -- sperrt den Termin, damit Plätze nicht doppelt vergeben werden
-  if not found or not (e.visible or public.me_resp()) then raise exception 'termin_unbekannt'; end if;
+  if not found or not (e.visible or public.me_view()) then raise exception 'termin_unbekannt'; end if;
   select * into old from public.signups where event_id = eid and user_id = uid;
   had_old := found;
   if e.date < (now() at time zone 'Europe/Berlin')::date then raise exception 'termin_vorbei'; end if;
@@ -406,7 +431,7 @@ language plpgsql security definer set search_path = '' as $$
 begin
   if not public.me_active() then raise exception 'nicht_freigeschaltet'; end if;
   perform 1 from public.events where id = eid for update;
-  if not exists (select 1 from public.events where id = eid and (visible or public.me_resp())) then raise exception 'termin_unbekannt'; end if;
+  if not exists (select 1 from public.events where id = eid and (visible or public.me_view())) then raise exception 'termin_unbekannt'; end if;
   if exists (select 1 from public.events where id = eid and date < (now() at time zone 'Europe/Berlin')::date) then raise exception 'termin_vorbei'; end if;
   delete from public.signups where event_id = eid and user_id = auth.uid();
   perform public.promote(eid);
@@ -449,7 +474,7 @@ declare
   h int;
   new_id uuid := gid;
 begin
-  if not public.me_approver() then raise exception 'keine_berechtigung'; end if;
+  if not (public.me_approver() or public.vorstand_darf('teilnehmer')) then raise exception 'keine_berechtigung'; end if;
   select * into e from public.events where events.id = eid for update;
   if not found then raise exception 'termin_unbekannt'; end if;
   if gid is not null then
@@ -515,7 +540,7 @@ declare
   h int;
   txt text;
 begin
-  if not public.me_approver() then raise exception 'keine_berechtigung'; end if;
+  if not (public.me_approver() or public.vorstand_darf('teilnehmer')) then raise exception 'keine_berechtigung'; end if;
   select * into e from public.events where id = eid for update;
   if not found then raise exception 'termin_unbekannt'; end if;
   select * into p from public.profiles where id = uid and status = 'aktiv';
@@ -642,7 +667,7 @@ language sql stable security definer set search_path = '' as $$
     (select pos from w where w.event_id = e.id and w.user_id = auth.uid()),
     count(*) filter (where s.status = 'an' and s.extra > 0 and s.extra_offer_at is null)::int
   from public.events e left join public.signups s on s.event_id = e.id
-  where public.me_active() and (e.visible or public.me_resp())
+  where public.me_active() and (e.visible or public.me_view())
   group by e.id;
 $$;
 
@@ -690,7 +715,7 @@ declare p public.profiles%rowtype;
 begin
   if not public.me_approver() then raise exception 'keine_berechtigung'; end if;
   update public.profiles set status = 'aktiv',
-    role = case when p_role = 'verantwortlich' then 'verantwortlich' else 'mitglied' end
+    role = case when p_role in ('verantwortlich','vorstand') then p_role else 'mitglied' end
   where id = uid and status = 'offen'
   returning * into p;
   if not found then raise exception 'nicht_gefunden'; end if;
@@ -724,9 +749,22 @@ begin
   if uid = auth.uid() and (p_approver is not null or p_role is not null) then raise exception 'eigene_rechte'; end if;
   update public.profiles set
     grp = case when p_grp in ('haes','guggi','beides','passiv') then p_grp else grp end,
-    role = case when p_role in ('mitglied','verantwortlich') then p_role else role end,
-    approver = case when p_role = 'mitglied' then false else coalesce(p_approver, approver) end
+    role = case when p_role in ('mitglied','verantwortlich','vorstand') then p_role else role end,
+    approver = case when p_role in ('mitglied','vorstand') then false
+                    when (select role from public.profiles where id = uid) = 'vorstand' and p_role is null then false
+                    else coalesce(p_approver, approver) end
   where id = uid;
+end;
+$$;
+
+-- Rechte des Vorstands einstellen (nur Admins)
+create or replace function public.set_vorstand_rechte(p_termine boolean, p_teilnehmer boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.me_approver() then raise exception 'keine_berechtigung'; end if;
+  insert into public.settings (key, value) values ('vorstand_rechte',
+    jsonb_build_object('termine', coalesce(p_termine, false), 'teilnehmer', coalesce(p_teilnehmer, false))::text)
+    on conflict (key) do update set value = excluded.value;
 end;
 $$;
 
@@ -867,32 +905,33 @@ grant select on public.cancellations to authenticated;
 
 drop policy if exists profiles_select on public.profiles;
 create policy profiles_select on public.profiles for select to authenticated
-  using (id = auth.uid() or public.me_resp() or public.me_approver());
+  using (id = auth.uid() or public.me_view() or public.me_approver());
 drop policy if exists profiles_update_own on public.profiles;
 create policy profiles_update_own on public.profiles for update to authenticated
   using (id = auth.uid()) with check (id = auth.uid());
 
 drop policy if exists events_select on public.events;
-create policy events_select on public.events for select to authenticated using (public.me_active() and (visible or public.me_resp()));
+create policy events_select on public.events for select to authenticated using (public.me_active() and (visible or public.me_view()));
 drop policy if exists events_insert on public.events;
-create policy events_insert on public.events for insert to authenticated with check (public.me_resp());
+create policy events_insert on public.events for insert to authenticated with check (public.me_resp() or public.vorstand_darf('termine'));
 drop policy if exists events_update on public.events;
-create policy events_update on public.events for update to authenticated using (public.me_resp()) with check (public.me_resp());
+create policy events_update on public.events for update to authenticated
+  using (public.me_resp() or public.vorstand_darf('termine')) with check (public.me_resp() or public.vorstand_darf('termine'));
 drop policy if exists events_delete on public.events;
-create policy events_delete on public.events for delete to authenticated using (public.me_resp());
+create policy events_delete on public.events for delete to authenticated using (public.me_resp() or public.vorstand_darf('termine'));
 
 drop policy if exists signups_select on public.signups;
 create policy signups_select on public.signups for select to authenticated
-  using (user_id = auth.uid() or public.me_resp());
+  using (user_id = auth.uid() or public.me_view());
 
 -- Gäste: Namen sehen nur Verantwortliche, geändert wird nur über admin_set_guest
 drop policy if exists guests_select on public.guests;
-create policy guests_select on public.guests for select to authenticated using (public.me_resp());
+create policy guests_select on public.guests for select to authenticated using (public.me_view());
 
 -- Abmeldungen: nur Admins. Jedes Mitglied darf die eigenen Einträge abrufen (Auskunftsrecht)
 drop policy if exists cancellations_select on public.cancellations;
 create policy cancellations_select on public.cancellations for select to authenticated
-  using (user_id = auth.uid() or public.me_approver());
+  using (user_id = auth.uid() or public.me_approver() or (public.me_view() and not public.me_resp()));  -- Vorstand sieht die Abmeldungen nur lesend
 
 -- Funktionen: nur angemeldete Nutzer dürfen sie aufrufen, interne gar nicht
 revoke execute on all functions in schema public from public, anon;
@@ -911,6 +950,10 @@ grant execute on function public.delete_me() to authenticated;
 grant execute on function public.clear_season(date) to authenticated;
 grant execute on function public.me_active() to authenticated;
 grant execute on function public.me_resp() to authenticated;
+grant execute on function public.me_view() to authenticated;
+grant execute on function public.vorstand_rechte() to authenticated;
+grant execute on function public.set_vorstand_rechte(boolean, boolean) to authenticated;
+grant execute on function public.vorstand_darf(text) to authenticated;
 grant execute on function public.me_approver() to authenticated;
 grant execute on function public.member_list_import(jsonb, boolean) to authenticated;
 grant execute on function public.member_list_count() to authenticated;
