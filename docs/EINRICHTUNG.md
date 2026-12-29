@@ -52,7 +52,7 @@ Damit du nicht alle einzeln freischalten musst: Unter **Verwaltung → Import/Ex
 
 Unter **Verwaltung → Mitglieder → Link zur App kopieren** den Link z. B. per WhatsApp verschicken.
 Jede neue Registrierung kommt bei dir per E-Mail an und wird dort freigeschaltet oder abgelehnt.
-Weitere Admins: Unter Verwaltung → Mitglieder bei Verantwortlichen den Haken „Schaltet Registrierungen frei“ setzen.
+Weitere Admins: Unter Verwaltung → Mitglieder bei der Person die Rolle „Admin“ wählen. Die Rollen heißen Mitglied, Vorstand (Verwaltung nur ansehen), Manager und Admin.
 
 ## Hoster wechseln oder eigene Domain
 

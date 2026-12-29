@@ -28,6 +28,8 @@ test('Import prüft Rechte, Termin, Haltestellen und alles oder nichts', async (
   const gut = zeile(eid, { name: 'Gast Eins' });
   await expect(db.rpc(anna, 'import_signups', { p_rows: JSON.stringify([gut]) })).rejects.toThrow('keine_berechtigung');
   await expect(db.rpc(vor, 'import_signups', { p_rows: JSON.stringify([gut]) })).rejects.toThrow('keine_berechtigung');
+  const chef = await db.verantwortlich();
+  await expect(db.rpc(chef, 'import_signups', { p_rows: JSON.stringify([zeile(eid, { name: 'Gast Zwei', hin: 9 })]) })).rejects.toThrow('haltestelle_unbekannt');
   await expect(db.rpc(admin, 'import_signups', { p_rows: JSON.stringify([gut, zeile(eid, { name: 'Gast Zwei', hin: 9 })]) })).rejects.toThrow('haltestelle_unbekannt');
   await expect(db.rpc(admin, 'import_signups', { p_rows: JSON.stringify([zeile(999999, { name: 'X Y' })]) })).rejects.toThrow('termin_unbekannt');
   await expect(db.rpc(admin, 'import_signups', { p_rows: JSON.stringify([zeile(eid, { uid: randomUUID(), name: 'X Y' })]) })).rejects.toThrow('nicht_gefunden');

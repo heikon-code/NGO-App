@@ -25,11 +25,11 @@ test('Mitglieder sehen nur ihre eigenen Daten', async ({ db }) => {
   expect(await anzahl(db, anna, 'events')).toBe(1);
 });
 
-test('Verantwortliche sehen Teilnehmer, aber nicht die Abmeldeliste', async ({ db }) => {
+test('Manager sehen Teilnehmer und die Abmeldeliste, aber nicht die Mitgliederliste', async ({ db }) => {
   const { chef } = await verein(db);
   expect(await anzahl(db, chef, 'profiles')).toBe(4);
   expect(await anzahl(db, chef, 'signups')).toBe(2);
-  expect(await anzahl(db, chef, 'cancellations')).toBe(0);
+  expect(await anzahl(db, chef, 'cancellations')).toBe(2);
   expect(await db.rpc(chef, 'member_list_count')).toBeNull();
 });
 

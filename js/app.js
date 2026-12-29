@@ -79,7 +79,7 @@ async function loadAll(){
   S.pending=all.filter(m=>m.status==='offen'&&m.name);
   S.me=uid;
 }
-// Abmeldungen nach einer Zusage: nur für Admins. Fehlt die Tabelle noch, läuft der Rest der App normal weiter
+// Abmeldungen nach einer Zusage: für Vorstand, Manager und Admins. Fehlt die Tabelle noch, läuft der Rest der App normal weiter
 async function loadCancels(){
   const {data,error}=await fetchAll(()=>sb.from('cancellations').select('*').order('event_id').order('user_id'));
   if(error){console.error(error);cancels={err:/^(42P01|PGRST205)$/.test(error.code||'')?'setup':errText(error)};return}
@@ -107,10 +107,10 @@ const who=e=>S.members.concat(S.guests[e.id||e]||[]);
 const gTag=m=>m.guest?' <span class="tag">nicht registriert</span>':'';
 const isResp=()=>['verantwortlich','vorstand'].includes(me()?.role);  // sieht die Verwaltung
 const canEdit=()=>me()?.role==='verantwortlich'||(me()?.role==='vorstand'&&!!S.vr?.termine);  // Termine anlegen, ändern, freigeben
-const canTeil=()=>!!me()?.approver||(me()?.role==='vorstand'&&!!S.vr?.teilnehmer);  // Anmeldungen anderer ändern, zuteilen, Gäste
-const ROLES=[['mitglied','Mitglied'],['vorstand','Vorstand (nur ansehen)'],['verantwortlich','Verantwortlich (Termine bearbeiten)'],['admin','Admin (alle Rechte)']];
+const canTeil=()=>me()?.role==='verantwortlich'||(me()?.role==='vorstand'&&!!S.vr?.teilnehmer);  // Rechte aufsteigend: Vorstand < Manager < Admin  // Anmeldungen anderer ändern, zuteilen, Gäste
+const ROLES=[['mitglied','Mitglied'],['vorstand','Vorstand (nur ansehen)'],['verantwortlich','Manager (Termine und Anmeldungen bearbeiten)'],['admin','Admin (alle Rechte)']];
 const roleKey=m=>m.role==='verantwortlich'&&m.approver?'admin':m.role;
-const roleName=m=>({mitglied:'Mitglied',vorstand:'Vorstand',verantwortlich:'Verantwortlich',admin:'Admin'})[roleKey(m)]||'Mitglied';
+const roleName=m=>({mitglied:'Mitglied',vorstand:'Vorstand',verantwortlich:'Manager',admin:'Admin'})[roleKey(m)]||'Mitglied';
 const ev=id=>S.events.find(e=>e.id===id);
 const pubEvents=()=>S.events.filter(e=>e.visible);  // was Mitglieder sehen (Verantwortliche bekommen auch verborgene geladen)
 const sg=(e,m)=>S.signups[e+'|'+m];
@@ -446,15 +446,15 @@ function renderListe(){
 function renderVerw(){
   if(!isResp()){view='termine';return renderTermine()}
   if(adm)return renderAdm();
-  const seg=`<div class="seg light vt" style="margin-top:14px">${[['termine','Termine'],['mitglieder','Mitglieder'+(S.pending.length?` <i class="cnt">${S.pending.length}</i>`:'')],...((me().approver||me().role==='vorstand')?[['abm','Abmeldungen']]:[]),['liste','Import/Export']].map(([k,l])=>`<button data-vt="${k}" aria-pressed="${vtab===k||(k==='termine'&&vtab==='neu')}">${l}</button>`).join('')}</div>`;
+  const seg=`<div class="seg light vt" style="margin-top:14px">${[['termine','Termine'],['mitglieder','Mitglieder'+(S.pending.length?` <i class="cnt">${S.pending.length}</i>`:'')],['abm','Abmeldungen'],['liste','Import/Export']].map(([k,l])=>`<button data-vt="${k}" aria-pressed="${vtab===k||(k==='termine'&&vtab==='neu')}">${l}</button>`).join('')}</div>`;
   let body;
   if(vtab==='neu'&&canEdit())body=renderForm(editing&&ev(editing));
   else if(vtab==='mitglieder')body=renderMitglieder();
-  else if(vtab==='abm'&&(me().approver||me().role==='vorstand'))body=renderCancels();
+  else if(vtab==='abm')body=renderCancels();
   else if(vtab==='liste')body=renderListe();
   else body=(canEdit()?`<button class="btn" style="width:100%;margin-top:12px" data-vt="neu">+ Neuer Termin</button>`:'')+weeks(S.events).map(([k,evs])=>{const n=weekNo(k);return `<div class="wk"><h2>${n?n+'. Wochenende':'Dezember'}</h2><span>${rangeTxt(evs)}</span></div>`+evs.map(e=>{const t=tally(e);
     return `<button class="arow" data-adm="${e.id}">${dateBox(e)}<div class="bd"><h3>${esc(e.title)}${e.visible?'':' <span class="tag warn">Verborgen</span>'}</h3><div class="small muted">${e.bus?`Bus ${used(e)}/${e.seats}`:'Kein Bus'} · ${t.an} dabei${t.wait?' · '+t.wait+' Warteliste':''}</div></div>${I.chev}</button>`}).join('')}).join('');
-  return `${header()}<div class="pad"><div class="wk"><h2>Verwaltung</h2><span>${canEdit()?'nur für Verantwortliche':'Vorstand: nur ansehen'}</span></div>${seg}${body}</div>`;
+  return `${header()}<div class="pad"><div class="wk"><h2>Verwaltung</h2><span>${canEdit()?'nur für Manager und Admins':'Vorstand: nur ansehen'}</span></div>${seg}${body}</div>`;
 }
 // Abstand zwischen Abmeldung und erster Abfahrt (ohne Bus: Beginn, sonst 12 Uhr)
 function leadTxt(e,at){const [h,m]=((e.bus&&times(e.hin)[0])||e.time||'12:00').split(':').map(Number),d=pd(e.date);d.setHours(h||0,m||0);
@@ -462,7 +462,7 @@ function leadTxt(e,at){const [h,m]=((e.bus&&times(e.hin)[0])||e.time||'12:00').s
 const whenTxt=t=>{const d=new Date(t);return `${d.getDate()}. ${MON[d.getMonth()]}, ${String(d.getHours()).padStart(2,'0')}.${String(d.getMinutes()).padStart(2,'0')} Uhr`};
 // Absagen eines Termins. Admins sehen auch, wer vorher angemeldet war, selbst wenn die Antwort ganz zurückgenommen wurde
 function absagen(e){
-  const c=new Map();if(me()?.approver||me()?.role==='vorstand')(cancels?.rows||[]).forEach(r=>{if(r.e===e.id)c.set(r.m,r.at)});
+  const c=new Map();if(isResp())(cancels?.rows||[]).forEach(r=>{if(r.e===e.id)c.set(r.m,r.at)});
   return S.members.filter(m=>sg(e.id,m.id)?.s==='ab'||c.has(m.id)).map(m=>({m,why:sg(e.id,m.id)?.why||'',at:c.get(m.id)})).sort((a,b)=>(b.at||0)-(a.at||0)||a.m.name.localeCompare(b.m.name))}
 function renderCancels(){
   if(!cancels)return '<p class="empty">Lädt …</p>';
@@ -470,7 +470,7 @@ function renderCancels(){
   const rows=cancels.rows.map(r=>({...r,e:ev(r.e),m:S.members.find(m=>m.id===r.m)})).filter(r=>r.e&&r.m).sort((a,b)=>b.at-a.at);
   return `<section class="card"><h2>Abmeldungen (${rows.length})</h2><p class="small muted" style="margin:2px 0 0">Mitglieder, die angemeldet waren und sich wieder abgemeldet haben. Neueste zuerst.</p>
   ${rows.length?`<table class="cancels">${rows.map(r=>`<tr><td><b>${esc(r.m.name)}</b><br>${esc(r.e.title)}<br><small>${dateLong(r.e)}</small></td><td class="n">${leadTxt(r.e,r.at)}<br><small>${whenTxt(r.at)}</small></td></tr>`).join('')}</table>`:'<p class="empty" style="padding:20px 0">Bisher hat sich niemand wieder abgemeldet.</p>'}</section>
-  <p class="demo">Wer sich wieder anmeldet, verschwindet aus der Liste. Diese Seite sehen nur Admins und der Vorstand.</p>`;
+  <p class="demo">Wer sich wieder anmeldet, verschwindet aus der Liste. Diese Seite sehen nur Vorstand, Manager und Admins.</p>`;
 }
 function stopCounts(e){const ups=hinStops(e).map(()=>0),downs=rueckStops(e).map(()=>0);let noRet=0;
   who(e).forEach(m=>{const x=sg(e.id,m.id);if(!onBus(x))return;const n=1+(x.kids||0);ups[x.hin]+=n;if(x.rueck!==''&&x.rueck!=null)downs[x.rueck]+=n;else noRet+=n});return{ups,downs,noRet}}
@@ -493,7 +493,7 @@ function renderAdm(){
     const wl=waitList(e),off=S.members.filter(m=>sg(e.id,m.id)?.s==='angebot'),offX=S.members.filter(m=>{const x=sg(e.id,m.id);return onBus(x)&&x.extra>0&&x.extraOfferAt}),ab=absagen(e);
     body=`<section class="card"><h2 style="font-size:20px">Abgesagt (${ab.length})</h2><table class="cancels">${ab.map(({m,why,at})=>`<tr><td>${esc(m.name)}${why?`<br><small>${esc(why)}</small>`:''}${at?'<br><span class="tag warn">war angemeldet</span>':''}</td><td class="n">${at?`${leadTxt(e,at)}<br><small>${whenTxt(at)}</small>`:''}</td></tr>`).join('')||'<tr><td class="muted">Niemand</td></tr>'}</table></section>
       <section class="card" style="margin-top:10px"><h2 style="font-size:20px">Warteliste</h2>
-      <p class="small muted" style="margin:6px 0 0">${e.bus?`${plural(free(e),'Platz','Plätze')} frei. `:''}Freie Plätze werden nicht automatisch vergeben. ${canTeil()?'Tippe auf „Zuteilen“.':'Zuteilen können die Admins.'}</p>
+      <p class="small muted" style="margin:6px 0 0">${e.bus?`${plural(free(e),'Platz','Plätze')} frei. `:''}Freie Plätze werden nicht automatisch vergeben. ${canTeil()?'Tippe auf „Zuteilen“.':'Zuteilen können Manager und Admins.'}</p>
       <table>${wl.map(([m,x,ex],i)=>`<tr><td>${i+1}. ${esc(m.name)}${gTag(m)} <small class="muted">seit ${stamp(ex?x.extraTs:x.ts)}</small>${ex?` <small>${plural(x.extra,'weiteres Kind','weitere Kinder')}, ist schon gebucht</small>`:x.kids?` <small>+${plural(x.kids,'Kind','Kinder')}</small>`:''}</td><td class="n">${ex?x.extra:1+(x.kids||0)}${canTeil()?`<br><button class="link" data-amed="${m.id}" data-ame="${e.id}" data-amz="1">Zuteilen</button>`:''}</td></tr>`).join('')||'<tr><td class="muted">Niemand auf der Warteliste</td></tr>'}</table></section>`;
   }
   return `<header class="top dark"><button class="iconbtn" data-admback="1" aria-label="Zurück zur Verwaltung">${I.back}</button><div class="tt"><div class="eyebrow">Verwaltung</div><h1 style="font-size:24px">${DAYS[d.getDay()]} ${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}. · ${esc(e.title)}</h1></div>
@@ -542,7 +542,7 @@ function renderMitglieder(){
   const pend=S.pending.slice().sort((a,b)=>a.at-b.at).map(p=>{const h=Math.round((Date.now()-p.at)/36e5);return `<div class="preg"><div><b>${esc(p.name)}</b> <small class="muted">${GROUPS[p.group]||''}</small><br><small>${esc(p.email)}</small><br><small class="muted">registriert ${h<1?'gerade eben':h<24?'vor '+h+' Std.':'vor '+Math.round(h/24)+' Tag'+(Math.round(h/24)>1?'en':'')}</small></div>
   <div class="pact"><select class="inp" id="pr${p.id}" aria-label="Rolle für ${esc(p.name)}">${ROLES.filter(([k])=>k!=='admin').map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select><button class="btn" data-approve="${p.id}">Freischalten</button><button class="link" data-reject="${p.id}">Ablehnen</button></div></div>`}).join('');
   const appr=me()?.approver,names=S.members.filter(m=>m.approver).map(m=>esc(m.name)).join(', ')||'niemand';
-  return `<div class="card"><h2>${S.members.length} Mitglieder</h2><p class="small muted" style="margin:2px 0 0">${nR} Verantwortliche · ${nV?nV+' Vorstand · ':''}${S.pending.length} Registrierung${S.pending.length===1?'':'en'} offen</p>
+  return `<div class="card"><h2>${S.members.length} Mitglieder</h2><p class="small muted" style="margin:2px 0 0">${nR} Manager und Admins · ${nV?nV+' Vorstand · ':''}${S.pending.length} Registrierung${S.pending.length===1?'':'en'} offen</p>
   <label class="l" for="mS">Suchen</label><input class="inp" id="mS" value="${esc(msearch)}" placeholder="Name oder E-Mail">
   <div style="margin-top:6px">${list.map(m=>`<div class="mrow"><div><b>${esc(m.name)}</b>${m.status==='eingeladen'?' <span class="tag warn">eingeladen</span>':''}<br><small>${esc(m.email||'')}</small></div>
   ${me()?.role==='verantwortlich'?`<select class="inp" data-mg="${m.id}" aria-label="Gruppe von ${esc(m.name)}">${Object.entries(GROUPS).map(([k,l])=>`<option value="${k}" ${m.group===k?'selected':''}>${l}</option>`).join('')}</select>`:`<small class="muted">${GROUPS[m.group]||''}</small>`}
@@ -606,7 +606,7 @@ function listSheet(id){
   const e=ev(id),t=tally(e);
   openSheet(`<div class="shead"><div><div class="small muted" style="font-weight:600">${dateLong(e).toUpperCase()}</div><h2>${esc(e.title)}</h2></div><button class="x" data-close aria-label="Schließen">${I.x()}</button></div>
   <div class="tiles"><div class="t-bus"><b>${t.an}</b><span>dabei</span></div><div><b>${e.bus?used(e)+'/'+e.seats:t.kids}</b><span>${e.bus?'Bus':'Kinder'}</span></div><div class="t-wait"><b>${t.wait+t.offer}</b><span>Warteliste</span></div><div><b>${t.ab}</b><span>abgesagt</span></div></div>
-  <p class="small muted">Aus Datenschutzgründen sehen nur Verantwortliche und Vorstand die Namen. Du siehst die Anzahl.</p>`,'Zusagen');
+  <p class="small muted">Aus Datenschutzgründen sehen nur Manager, Admins und Vorstand die Namen. Du siehst die Anzahl.</p>`,'Zusagen');
 }
 function offerSheet(){const o=myOffers();
   if(o.length===1){offerId=o[0].id;return go('offer')}
@@ -663,11 +663,11 @@ function copyList(id){
 function legalSheet(k){const v=CFG.verein||{};
   const ds=`<p><b>Verantwortlich:</b> ${esc(v.name||'Narrengilde Oberried 1949 e.V.')}${v.adresse?', '+esc(v.adresse):''}${v.kontakt?'<br>Kontakt: '+esc(v.kontakt):''}</p>
   <p><b>Was wir speichern:</b> Name, E-Mail-Adresse, Gruppe (Häs, Guggi, passiv), Anzahl deiner Kinder unter 16 (ohne Namen und Geburtsdaten), Rolle in der App, deine Zu- und Absagen mit Haltestelle, Fahrt und Anzahl der mitfahrenden Kinder (ohne Namen), den Grund einer Absage, falls du einen angibst (bitte keine Angaben zur Gesundheit), sowie den Zeitpunkt deiner Zustimmung.</p>
-  <p><b>Abmeldungen:</b> Warst du angemeldet und meldest dich wieder ab, speichern wir zusätzlich den Zeitpunkt. Die Admins und der Vorstand sehen in einer Liste, wer sich von welchem Termin wieder abgemeldet hat, um die Fahrten besser planen zu können (berechtigtes Interesse, Art. 6 Abs. 1 lit. f DSGVO). Meldest du dich wieder an, wird der Eintrag gelöscht. Du kannst dem widersprechen, wende dich dazu an den Verein.</p>
+  <p><b>Abmeldungen:</b> Warst du angemeldet und meldest dich wieder ab, speichern wir zusätzlich den Zeitpunkt. Vorstand, Manager und Admins sehen in einer Liste, wer sich von welchem Termin wieder abgemeldet hat, um die Fahrten besser planen zu können (berechtigtes Interesse, Art. 6 Abs. 1 lit. f DSGVO). Meldest du dich wieder an, wird der Eintrag gelöscht. Du kannst dem widersprechen, wende dich dazu an den Verein.</p>
   <p><b>Wozu:</b> Organisation der Fahrten und Veranstaltungen des Vereins (Art. 6 Abs. 1 lit. b und f DSGVO, Mitgliedschaft und berechtigtes Interesse an der Busplanung) und auf Grundlage deiner Einwilligung (Art. 6 Abs. 1 lit. a DSGVO).</p>
   <p><b>Freischaltung:</b> Bei der Registrierung gleichen wir deine bestätigte E-Mail-Adresse mit der Mitgliederliste des Vereins (Vorname, Nachname, E-Mail) ab. Stimmt sie überein, wirst du automatisch freigeschaltet, sonst prüft ein Admin deine Registrierung. Die Liste sehen nur die Admins.</p>
-  <p><b>Personen ohne App-Konto:</b> Admins können Personen ohne Konto (z. B. Gäste oder Mitglieder ohne Smartphone) für einen Termin eintragen. Das geht auch über den Import einer Anmeldeliste. Gespeichert werden nur der Name, die Anzahl der Kinder, die Haltestelle und, falls in der Liste angegeben, die E-Mail-Adresse. Die Adresse dient nur dazu, die Anmeldung dem Konto zuzuordnen, wenn sich die Person später registriert. Diese Personen bekommen keine E-Mails, die Einträge werden nach der Saison gelöscht.</p>
-  <p><b>Wer sieht was:</b> Mitglieder sehen nur Anzahlen. Namen der Teilnehmenden sehen nur die Verantwortlichen und der Vorstand des Vereins. Der Vorstand darf dort nur ändern, was ein Admin freigegeben hat. Die Liste der Abmeldungen sehen nur die Admins und der Vorstand.</p>
+  <p><b>Personen ohne App-Konto:</b> Manager und Admins (und der Vorstand, wenn ein Admin es freigibt) können Personen ohne Konto (z. B. Gäste oder Mitglieder ohne Smartphone) für einen Termin eintragen. Das geht auch über den Import einer Anmeldeliste. Gespeichert werden nur der Name, die Anzahl der Kinder, die Haltestelle und, falls in der Liste angegeben, die E-Mail-Adresse. Die Adresse dient nur dazu, die Anmeldung dem Konto zuzuordnen, wenn sich die Person später registriert. Diese Personen bekommen keine E-Mails, die Einträge werden nach der Saison gelöscht.</p>
+  <p><b>Wer sieht was:</b> Mitglieder sehen nur Anzahlen. Namen der Teilnehmenden sehen nur die Manager, die Admins und der Vorstand des Vereins. Der Vorstand darf dort nur ändern, was ein Admin freigegeben hat. Die Liste der Abmeldungen sehen nur Vorstand, Manager und Admins.</p>
   <p><b>Dienstleister:</b> Datenbank und Anmeldung bei Supabase (Server in Frankfurt, EU), E-Mail-Versand über Brevo (EU). Die App-Dateien werden über ${esc(v.hoster||'GitHub Pages')} ausgeliefert, dabei wird technisch bedingt deine IP-Adresse verarbeitet. Kein Tracking, keine Werbung, keine Schriften oder Bilder von fremden Servern.</p>
   <p><b>Speicherdauer:</b> Anmeldungen, eingetragene Personen ohne Konto und die Liste der Abmeldungen werden nach der Saison gelöscht, dein Konto, bis du es löschst oder austrittst.</p>
   <p><b>Deine Rechte:</b> Auskunft, Berichtigung, Löschung, Einschränkung, Widerspruch, Datenübertragbarkeit und Widerruf deiner Einwilligung. Dein Konto kannst du jederzeit selbst unter Profil löschen. Du kannst dich bei einer Datenschutz-Aufsichtsbehörde beschweren, z. B. beim Landesbeauftragten für Datenschutz Baden-Württemberg.</p>
