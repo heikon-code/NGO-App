@@ -26,12 +26,25 @@ const mapMember=r=>({id:r.id,name:r.name,email:r.email,role:r.role,group:r.grp,s
 const ERR={nicht_freigeschaltet:'Dein Zugang ist noch nicht freigeschaltet.',zu_wenig_plaetze:'Es sind nicht mehr genug Plätze frei.',angebot_abgelaufen:'Das Angebot ist leider abgelaufen.',keine_berechtigung:'Dafür fehlt dir die Berechtigung.',eigene_rechte:'Deine eigenen Rechte kannst du nicht ändern.',eigenes_konto:'Dein eigenes Konto kannst du hier nicht entfernen.',letzter_admin:'Du bist der einzige Admin. Gib das Recht zum Freischalten erst an jemand anderen weiter.',name_fehlt:'Bitte gib deinen Namen an.',haltestelle_belegt:'Eine Haltestelle mit Buchungen kann nicht ausgeblendet werden.',haltestelle_unbekannt:'Diese Haltestelle gibt es für den Termin nicht.',warteliste_zuerst:'Es warten schon andere auf einen Platz. Weitere Kinder kommen auf die Warteliste.',zu_viele_kinder:'So viele Kinder hast du in deinem Profil nicht angegeben.',termin_vorbei:'Dieser Termin ist schon vorbei.',fahrt_unbekannt:'Diese Fahrt gibt es für den Termin nicht.',schon_registriert:'Deine Registrierung ist schon abgeschlossen.',haltestelle_fehlt:'Bitte wähle eine Haltestelle.',kein_bus:'Für diesen Termin fährt kein Bus.'};
 function errText(e){const m=String(e?.message||e||'');for(const k in ERR)if(m.includes(k))return ERR[k];
   if(/Invalid login credentials/i.test(m))return 'E-Mail-Adresse oder Passwort stimmt nicht.';
-  if(/security purposes|rate limit/i.test(m))return 'Bitte warte kurz und versuch es dann noch einmal.';
+  const sec=m.match(/after (\d+) seconds/i);if(sec)return `Bitte warte ${sec[1]} Sekunden und versuch es dann noch einmal.`;
+  if(e?.code==='over_email_send_rate_limit'||/email rate limit/i.test(m))return 'Gerade werden sehr viele E-Mails verschickt. Bitte versuch es in etwa einer Stunde noch einmal.';
+  if(/security purposes|rate limit/i.test(m)||Number(e?.status)===429)return 'Gerade ist sehr viel los. Bitte versuch es in ein paar Minuten noch einmal, deine Eingaben bleiben erhalten.';
   if(e?.code==='same_password'||/different from the old/i.test(m))return 'Das ist schon dein aktuelles Passwort. Bitte wähle ein anderes.';
   if(/Password should be|weak/i.test(m))return 'Das Passwort ist zu kurz oder zu einfach (mindestens 8 Zeichen).';
   if(/Failed to fetch|NetworkError|network/i.test(m))return 'Keine Verbindung. Bitte prüfe dein Internet.';
   return 'Das hat nicht geklappt. Bitte versuch es noch einmal.'}
-async function rpc(n,a){const {data,error}=await sb.rpc(n,a);if(error)throw error;return data}
+// Viel los auf dem Server (z. B. alle registrieren sich am selben Abend): kurz warten und automatisch neu versuchen.
+// Bei festen Grenzen (E-Mails pro Stunde) hilft Wiederholen nicht, dann gibt es eine verständliche Meldung.
+const busyErr=e=>{if(!e)return false;const st=Number(e.status||0),c=String(e.code||''),m=String(e.message||e);
+  if(c==='over_email_send_rate_limit'||c==='over_sms_send_rate_limit'||/after \d+ seconds/i.test(m))return false;
+  return st===429||st>=500||c==='over_request_rate_limit'||/Failed to fetch|NetworkError|Load failed|timeout/i.test(m)};
+async function retry(fn,versuche=6){let r;for(let i=0;i<versuche;i++){
+  try{r=await fn()}catch(e){r={error:e}}
+  if(!busyErr(r?.error)||i===versuche-1)return r;
+  if(i===0)toast('Gerade ist viel los. Wir versuchen es gleich automatisch noch einmal …');
+  await new Promise(ok=>setTimeout(ok,(800*2**i)*(0.5+Math.random())))}
+  return r}
+async function rpc(n,a){const {data,error}=await retry(()=>sb.rpc(n,a));if(error)throw error;return data}
 async function act(fn){if(busy)return undefined;busy=true;document.body.classList.add('busy');try{return await fn()}catch(e){console.error(e);const d=e?.code||e?.status&&e.status<500&&e.status!==0?null:await checkDown();if(d&&d!=='offline'){down=d;closeSheet();render()}else toast(errText(e));return undefined}finally{busy=false;document.body.classList.remove('busy')}}
 // Supabase liefert höchstens 1000 Zeilen pro Abfrage, deshalb seitenweise laden
 async function fetchAll(mk){const out=[];for(let i=0;;i+=1000){const r=await mk().range(i,i+999);if(r.error)return r;out.push(...r.data);if(r.data.length<1000)return {data:out}}}
@@ -774,12 +787,12 @@ document.addEventListener('submit',evn=>{
   const f=evn.target;evn.preventDefault();
   if(f.id==='loginForm'){const em=$('mail').value.trim().toLowerCase(),pw=$('pw').value;authInfo=em;
     if(!pw){$('lErr').textContent='Bitte Passwort eingeben.';return}
-    return act(async()=>{const {error}=await sb.auth.signInWithPassword({email:em,password:pw});if(error){$('lErr').textContent=errText(error);return}view='termine';await reload();scrollTo(0,0)})}
+    return act(async()=>{const {error}=await retry(()=>sb.auth.signInWithPassword({email:em,password:pw}));if(error){$('lErr').textContent=errText(error);return}view='termine';await reload();scrollTo(0,0)})}
   if(f.id==='reg1Form'){const em=$('rE').value.trim().toLowerCase();authInfo=em;
     return act(async()=>{const {error}=await sb.auth.signInWithOtp({email:em,options:{shouldCreateUser:true,emailRedirectTo:APP_URL}});if(error)throw error;authMode='reg1sent';render();scrollTo(0,0)})}
-  if(f.id==='reg2Form')return act(async()=>{const {error}=await sb.auth.updateUser({password:$('rP').value});if(error&&!(error.code==='same_password'||/different from the old/i.test(error.message)))throw error;await rpc('complete_registration',{p_name:$('rN').value.trim(),p_grp:$('rG').value,p_kids:Number($('rK').value)});authMode='regdone';await reload();scrollTo(0,0)});
-  if(f.id==='newpwForm')return act(async()=>{const {error}=await sb.auth.updateUser({password:$('nP').value});if(error)throw error;authMode=null;await reload();toast('Neues Passwort gespeichert')});
-  if(f.id==='pwForm')return act(async()=>{const {error}=await sb.auth.updateUser({password:$('cP').value});if(error)throw error;$('cP').value='';toast('Passwort geändert')});
+  if(f.id==='reg2Form')return act(async()=>{const pw2=$('rP').value;const {error}=await retry(()=>sb.auth.updateUser({password:pw2}));if(error&&!(error.code==='same_password'||/different from the old/i.test(error.message)))throw error;await rpc('complete_registration',{p_name:$('rN').value.trim(),p_grp:$('rG').value,p_kids:Number($('rK').value)});authMode='regdone';await reload();scrollTo(0,0)});
+  if(f.id==='newpwForm')return act(async()=>{const pw2=$('nP').value;const {error}=await retry(()=>sb.auth.updateUser({password:pw2}));if(error)throw error;authMode=null;await reload();toast('Neues Passwort gespeichert')});
+  if(f.id==='pwForm')return act(async()=>{const pw2=$('cP').value;const {error}=await retry(()=>sb.auth.updateUser({password:pw2}));if(error)throw error;$('cP').value='';toast('Passwort geändert')});
   if(f.id!=='evForm')return;
   const tm=v=>v.split(/[&|,]/).map(s=>s.trim().replace('.',':')).filter(Boolean).join('|');
   const e={title:$('fT').value.trim(),date:$('fD').value,time:$('fB').value||null,place:$('fP').value.trim(),seats:Number($('fS').value)||0,hin:tm($('fH').value),rueck:tm($('fR').value),haes:$('cHaes').checked,guggi:$('cGuggi').checked,bus:$('cBus').checked,maske:$('cMaske').checked,pflicht:$('cPfl').checked,visible:$('cSicht').checked,kids:$('fK').checked,u18:$('fU').value,note:$('fN').value.trim()};

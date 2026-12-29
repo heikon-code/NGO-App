@@ -72,3 +72,27 @@ test('eigenes Konto löschen', async ({ page, echt }) => {
   await expect(page.getByRole('button', { name: 'Jetzt registrieren' })).toBeVisible();
   expect(await echt.wert('select count(*)::int from auth.users where id = $1', [anna.id])).toBe(0);
 });
+
+test('bei kurzer Überlastung versucht die App die Anmeldung selbst noch einmal', async ({ page, echt }) => {
+  const anna = await echt.konto('Anna Muster');
+  let n = 0;
+  await page.route('**/auth/v1/token**', route => {
+    if (n++ < 2) return route.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ code: 'over_request_rate_limit', message: 'Request rate limit reached' }) });
+    return route.continue();
+  });
+  await anmelden(page, anna);
+  await expect(page.getByRole('status')).toContainText('Gerade ist viel los');
+  await expect(page.getByRole('button', { name: 'Profil von Anna Muster' })).toBeVisible({ timeout: 15000 });
+  expect(n).toBe(3);
+});
+
+test('feste E-Mail-Grenze: verständliche Meldung statt endlosem Wiederholen', async ({ page }) => {
+  let n = 0;
+  await page.route('**/auth/v1/otp**', route => { n++; return route.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ code: 'over_email_send_rate_limit', message: 'email rate limit exceeded' }) }); });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Jetzt registrieren' }).click();
+  await page.getByLabel('E-Mail-Adresse').fill('neu@beispiel.test');
+  await page.getByRole('button', { name: /Bestätigungs-Link/ }).click();
+  await expect(page.getByRole('status')).toContainText('in etwa einer Stunde');
+  expect(n).toBe(1);
+});

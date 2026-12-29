@@ -10,11 +10,13 @@ Die Versionen bis 1.5.0 wurden am 29.12.2026 aus dem Verlauf des Repositorys nac
 
 ## [Unveröffentlicht]
 
-## [1.8.1] – 2026-12-29
+## [1.9.0] – 2026-12-29
 
 ### Geändert
 - Verwaltung: „Neuer Termin“ ist kein eigener Reiter mehr, sondern ein Knopf „+ Neuer Termin“ oben im Reiter „Termine“.
 - Die Reiter der Verwaltung überlappen auf schmalen Handys nicht mehr, sie brechen bei Bedarf in eine zweite Zeile um.
+- Ist der Server kurz überlastet, etwa wenn sich viele gleichzeitig anmelden oder registrieren, wartet die App einen Moment und versucht es automatisch noch einmal. Die Eingaben bleiben erhalten.
+- Verständliche Hinweise, wenn eine feste Grenze erreicht ist, zum Beispiel zu viele E-Mails in einer Stunde.
 
 ## [1.8.0] – 2026-12-29 (Datenbank)
 
