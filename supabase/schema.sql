@@ -177,6 +177,18 @@ create table if not exists public.cancellations (
   primary key (event_id, user_id)
 );
 
+-- Einstiegsliste am Tag der Fahrt: wer ist im Bus (Hin- oder Rückfahrt). Ein Eintrag = eingestiegen.
+-- Gilt für Mitglieder (user_id) oder Personen ohne Konto (guest_id), mit Kindern.
+create table if not exists public.checkins (
+  event_id   bigint not null references public.events (id) on delete cascade,
+  dir        text   not null check (dir in ('hin','rueck')),
+  user_id    uuid references public.profiles (id) on delete cascade,
+  guest_id   uuid references public.guests (id) on delete cascade,
+  at         timestamptz not null default now(),
+  check ((user_id is null) <> (guest_id is null))
+);
+create unique index if not exists checkins_eins on public.checkins (event_id, dir, coalesce(user_id, guest_id));
+
 -- ------------------------------------------------------------
 -- Hilfsfunktionen für die Zugriffsregeln
 -- ------------------------------------------------------------
@@ -216,6 +228,16 @@ $$;
 create or replace function public.me_approver() returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.profiles where id = auth.uid() and status = 'aktiv' and approver);
+$$;
+
+-- Wer die Hinweise zur Verwaltung per E-Mail bekommt (neue Registrierung, freier Busplatz):
+-- die Manager. Gibt es keinen Manager, die Admins.
+create or replace function public.verwalter_mails() returns setof text
+language sql stable security definer set search_path = '' as $$
+  select email from public.profiles where status = 'aktiv' and role = 'verantwortlich' and not approver
+  union all
+  select email from public.profiles where status = 'aktiv' and approver
+    and not exists (select 1 from public.profiles where status = 'aktiv' and role = 'verantwortlich' and not approver);
 $$;
 
 -- ------------------------------------------------------------
@@ -312,7 +334,7 @@ begin
   if fr < 1 or n = 0 then return; end if;
   if not public.mail_ok('frei:' || eid, 5) then return; end if;  -- höchstens 5 Hinweise pro Termin und Tag
   t := public.html_esc(e.title) || ', ' || to_char(e.date, 'DD.MM.YYYY');
-  for w in select email from public.profiles where status = 'aktiv' and approver loop
+  for w in select m as email from public.verwalter_mails() m loop
     perform public.send_mail(w.email, 'Freier Busplatz: ' || e.title,
       '<h2>Im Bus ist Platz frei geworden</h2><p><b>' || t || '</b>: ' || case when fr = 1 then '1 Platz ist' else fr || ' Plätze sind' end
       || ' frei, ' || n || case when n = 1 then ' Eintrag wartet' else ' Einträge warten' end || ' auf der Warteliste.</p>'
@@ -463,6 +485,27 @@ $$;
 drop trigger if exists signups_track_cancellation on public.signups;
 create trigger signups_track_cancellation after insert or update or delete on public.signups
   for each row execute function public.track_cancellation();
+
+-- Einstiegsliste aufräumen: Wer nicht mehr im Bus angemeldet ist (Absage, Warteliste, privat),
+-- verliert seine Haken, ohne Rückfahrt auch den der Rückfahrt.
+create or replace function public.checkins_cleanup() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare pid uuid := (to_jsonb(old) ->> case when tg_table_name = 'guests' then 'id' else 'user_id' end)::uuid;
+begin
+  if tg_op = 'DELETE' or new.status <> 'an' or new.hin is null then
+    delete from public.checkins where event_id = old.event_id and coalesce(user_id, guest_id) = pid;
+  elsif new.rueck is null then
+    delete from public.checkins where event_id = old.event_id and dir = 'rueck' and coalesce(user_id, guest_id) = pid;
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists signups_checkins_cleanup on public.signups;
+create trigger signups_checkins_cleanup after update or delete on public.signups
+  for each row execute function public.checkins_cleanup();
+drop trigger if exists guests_checkins_cleanup on public.guests;
+create trigger guests_checkins_cleanup after update on public.guests
+  for each row execute function public.checkins_cleanup();
 
 
 -- Anmeldungen aus einer Liste übernehmen (CSV in der App). Keine E-Mails, keine Doppelten:
@@ -809,11 +852,14 @@ begin
         '<h2>Willkommen, ' || public.html_esc(trim(p_name)) || '!</h2><p>Dein Zugang zur App der Narrengilde Oberried ist freigeschaltet. Du kannst dich jetzt mit deiner E-Mail-Adresse und deinem Passwort anmelden.</p>');
       return;
     end if;
-    for a in select email from public.profiles where status = 'aktiv' and approver loop
+    -- Höchstens 10 Hinweise pro Tag, die offenen Registrierungen zeigt die App ohnehin an
+    if public.mail_ok('registrierung', 10) then
+    for a in select m as email from public.verwalter_mails() m loop
       perform public.send_mail(a.email, 'Neue Registrierung: ' || left(trim(p_name), 80),
         '<h2>Neue Registrierung</h2><p><b>' || public.html_esc(trim(p_name)) || '</b> (' || public.html_esc(p.email)
         || ') hat sich registriert und wartet auf die Freischaltung.</p><p>Freischalten in der App unter Verwaltung, Mitglieder.</p>');
     end loop;
+    end if;
   end if;
 end;
 $$;
@@ -822,7 +868,8 @@ create or replace function public.approve_member(uid uuid, p_role text default '
 language plpgsql security definer set search_path = '' as $$
 declare p public.profiles%rowtype;
 begin
-  if not public.me_approver() then raise exception 'keine_berechtigung'; end if;
+  -- Manager schalten frei, als Manager freischalten darf nur ein Admin
+  if not public.me_resp() or (p_role = 'verantwortlich' and not public.me_approver()) then raise exception 'keine_berechtigung'; end if;
   update public.profiles set status = 'aktiv',
     role = case when p_role in ('verantwortlich','vorstand') then p_role else 'mitglied' end
   where id = uid and status = 'offen'
@@ -837,7 +884,7 @@ create or replace function public.reject_member(uid uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare p public.profiles%rowtype;
 begin
-  if not public.me_approver() then raise exception 'keine_berechtigung'; end if;
+  if not public.me_resp() then raise exception 'keine_berechtigung'; end if;
   select * into p from public.profiles where id = uid and status = 'offen';
   if not found then raise exception 'nicht_gefunden'; end if;
   perform public.send_mail(p.email, 'Deine Registrierung',
@@ -853,37 +900,48 @@ language plpgsql security definer set search_path = '' as $$
 begin
   perform pg_advisory_xact_lock(1949);  -- Änderungen an Rechten nacheinander, damit immer ein Admin bleibt
   if not public.me_resp() then raise exception 'keine_berechtigung'; end if;
-  -- Rollen und Admin-Recht vergeben nur Admins, die Gruppe dürfen alle Verantwortlichen ändern
-  if (p_approver is not null or p_role is not null) and not public.me_approver() then raise exception 'keine_berechtigung'; end if;
+  -- Gruppe ändern alle Manager. Zwischen Mitglied und Vorstand wechseln dürfen Manager auch,
+  -- Manager und Admins ernennen oder absetzen nur Admins.
+  if (p_approver is not null
+      or (p_role is not null and (p_role not in ('mitglied','vorstand')
+          or coalesce((select role from public.profiles where id = uid), '') not in ('mitglied','vorstand')
+          or coalesce((select approver from public.profiles where id = uid), false))))
+     and not public.me_approver() then raise exception 'keine_berechtigung'; end if;
   if uid = auth.uid() and (p_approver is not null or p_role is not null) then raise exception 'eigene_rechte'; end if;
   update public.profiles set
     grp = case when p_grp in ('haes','guggi','beides','passiv') then p_grp else grp end,
-    role = case when p_role in ('mitglied','verantwortlich','vorstand') then p_role else role end,
+    -- Admin-Recht gibt es nur zusammen mit der Rolle Manager
+    role = case when p_role in ('mitglied','vorstand') then p_role
+                when p_role = 'verantwortlich' or p_approver then 'verantwortlich' else role end,
     approver = case when p_role in ('mitglied','vorstand') then false
+                    when p_approver is not null then p_approver
                     when (select role from public.profiles where id = uid) = 'vorstand' and p_role is null then false
-                    else coalesce(p_approver, approver) end
+                    else approver end
   where id = uid;
 end;
 $$;
 
--- Rechte des Vorstands einstellen (nur Admins)
+-- Rechte des Vorstands einstellen (Manager und Admins)
 create or replace function public.set_vorstand_rechte(p_termine boolean, p_teilnehmer boolean) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  if not public.me_approver() then raise exception 'keine_berechtigung'; end if;
+  if not public.me_resp() then raise exception 'keine_berechtigung'; end if;
   insert into public.settings (key, value) values ('vorstand_rechte',
     jsonb_build_object('termine', coalesce(p_termine, false), 'teilnehmer', coalesce(p_teilnehmer, false))::text)
     on conflict (key) do update set value = excluded.value;
 end;
 $$;
 
--- Mitglied mit allen Daten löschen (nur Admins)
+-- Mitglied mit allen Daten löschen (Manager; Manager und Admins entfernen nur Admins)
 create or replace function public.delete_member(uid uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare eid bigint;
 begin
   perform pg_advisory_xact_lock(1949);
-  if not public.me_approver() then raise exception 'keine_berechtigung'; end if;
+  if not public.me_resp() then raise exception 'keine_berechtigung'; end if;
+  if not public.me_approver() and exists (select 1 from public.profiles where id = uid and (role = 'verantwortlich' or approver)) then
+    raise exception 'keine_berechtigung';
+  end if;
   if uid = auth.uid() then raise exception 'eigenes_konto'; end if;
   perform 1 from public.events where bus order by id for update;
   -- Auch von der Mitgliederliste nehmen, sonst würde eine neue Registrierung sofort wieder freigeschaltet
@@ -910,11 +968,33 @@ end;
 $$;
 
 -- Anmeldungen nach der Saison löschen (Datensparsamkeit). Aufruf durch den Admin.
+-- Einstieg abhaken oder zurücknehmen. Setzt den Zustand (kein Umschalten), damit mehrere Helfer
+-- gleichzeitig und bei Wiederholungen nach schlechtem Empfang dasselbe Ergebnis bekommen.
+create or replace function public.set_checkin(eid bigint, p_dir text, p_on boolean, uid uuid default null, gid uuid default null)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.me_view() then raise exception 'keine_berechtigung'; end if;
+  if p_dir not in ('hin','rueck') or ((uid is null) = (gid is null)) then raise exception 'ungueltig'; end if;
+  if not exists (select 1 from public.events where id = eid and bus) then raise exception 'termin_unbekannt'; end if;
+  if p_on then
+    if uid is not null and not exists (select 1 from public.signups where event_id = eid and user_id = uid and status = 'an' and hin is not null and (p_dir = 'hin' or rueck is not null))
+       or gid is not null and not exists (select 1 from public.guests where event_id = eid and id = gid and status = 'an' and hin is not null and (p_dir = 'hin' or rueck is not null)) then
+      raise exception 'nicht_im_bus';
+    end if;
+    insert into public.checkins (event_id, dir, user_id, guest_id) values (eid, p_dir, uid, gid)
+      on conflict (event_id, dir, coalesce(user_id, guest_id)) do nothing;
+  else
+    delete from public.checkins where event_id = eid and dir = p_dir and coalesce(user_id, guest_id) = coalesce(uid, gid);
+  end if;
+end;
+$$;
+
 create or replace function public.clear_season(before date) returns integer
 language plpgsql security definer set search_path = '' as $$
 declare n int;
 begin
-  if not public.me_approver() then raise exception 'keine_berechtigung'; end if;
+  if not public.me_resp() then raise exception 'keine_berechtigung'; end if;
+  delete from public.checkins c using public.events e where e.id = c.event_id and e.date < before;
   delete from public.signups s using public.events e where e.id = s.event_id and e.date < before;
   get diagnostics n = row_count;
   delete from public.cancellations c using public.events e where e.id = c.event_id and e.date < before;
@@ -928,7 +1008,7 @@ $$;
 -- ------------------------------------------------------------
 -- ------------------------------------------------------------
 -- Mitgliederliste für die automatische Freischaltung
--- Nur über die Funktionen unten erreichbar, nur für Admins
+-- Nur über die Funktionen unten erreichbar, nur für Manager und Admins
 -- ------------------------------------------------------------
 create table if not exists public.member_list (
   email      text primary key,
@@ -959,7 +1039,7 @@ create or replace function public.member_list_import(p_rows jsonb, p_replace boo
 language plpgsql security definer set search_path = '' as $$
 declare n int; t int; a int;
 begin
-  if not public.me_approver() then raise exception 'keine_berechtigung'; end if;
+  if not public.me_resp() then raise exception 'keine_berechtigung'; end if;
   if jsonb_typeof(p_rows) <> 'array' then raise exception 'liste_ungueltig'; end if;
   if p_replace then delete from public.member_list where true; end if;  -- ohne WHERE lehnt Supabase das Löschen über die App ab
   insert into public.member_list (email, first_name, last_name)
@@ -976,13 +1056,13 @@ $$;
 
 create or replace function public.member_list_count() returns int
 language sql stable security definer set search_path = '' as $$
-  select case when public.me_approver() then (select count(*)::int from public.member_list) else null end;
+  select case when public.me_resp() then (select count(*)::int from public.member_list) else null end;
 $$;
 
 create or replace function public.member_list_clear() returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  if not public.me_approver() then raise exception 'keine_berechtigung'; end if;
+  if not public.me_resp() then raise exception 'keine_berechtigung'; end if;
   delete from public.member_list where true;
 end;
 $$;
@@ -994,6 +1074,7 @@ alter table public.signups  enable row level security;
 alter table public.member_list enable row level security;
 alter table public.guests enable row level security;
 alter table public.cancellations enable row level security;
+alter table public.checkins enable row level security;
 alter table public.mail_counts enable row level security;
 
 revoke all on public.settings from anon, authenticated;
@@ -1011,6 +1092,8 @@ grant update (notify_email, kids_u16) on public.profiles to authenticated;
 grant select, insert, update, delete on public.events to authenticated;
 grant select on public.signups to authenticated;
 grant select on public.cancellations to authenticated;
+revoke all on public.checkins from anon, authenticated;
+grant select on public.checkins to authenticated;
 
 drop policy if exists profiles_select on public.profiles;
 create policy profiles_select on public.profiles for select to authenticated
@@ -1042,6 +1125,11 @@ drop policy if exists cancellations_select on public.cancellations;
 create policy cancellations_select on public.cancellations for select to authenticated
   using (user_id = auth.uid() or public.me_view());
 
+-- Einstiegsliste: sehen Vorstand, Manager und Admins, jedes Mitglied den eigenen Eintrag
+drop policy if exists checkins_select on public.checkins;
+create policy checkins_select on public.checkins for select to authenticated
+  using (user_id = auth.uid() or public.me_view());
+
 -- Funktionen: nur angemeldete Nutzer dürfen sie aufrufen, interne gar nicht
 revoke execute on all functions in schema public from public, anon;
 grant execute on function public.book(bigint, text, int, int, int, int, text, boolean) to authenticated;
@@ -1059,6 +1147,7 @@ grant execute on function public.set_member(uuid, text, text, boolean) to authen
 grant execute on function public.delete_member(uuid) to authenticated;
 grant execute on function public.delete_me() to authenticated;
 grant execute on function public.clear_season(date) to authenticated;
+grant execute on function public.set_checkin(bigint, text, boolean, uuid, uuid) to authenticated;
 grant execute on function public.me_active() to authenticated;
 grant execute on function public.me_resp() to authenticated;
 grant execute on function public.me_view() to authenticated;
@@ -1070,6 +1159,8 @@ grant execute on function public.member_list_import(jsonb, boolean) to authentic
 grant execute on function public.member_list_count() to authenticated;
 grant execute on function public.member_list_clear() to authenticated;
 revoke execute on function public.approve_listed() from authenticated;
+revoke execute on function public.verwalter_mails() from authenticated;
+revoke execute on function public.checkins_cleanup() from authenticated;
 revoke execute on function public.events_check_stops() from authenticated;
 revoke execute on function public.stop_name(jsonb, text, int) from authenticated;
 revoke execute on function public.stop_ok(jsonb, text, int) from authenticated;

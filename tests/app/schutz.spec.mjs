@@ -26,16 +26,19 @@ test('Text in Terminen wird als Text angezeigt', async ({ page, echt }) => {
   }
 });
 
-test('Rolle und Entfernen sieht nur der Admin', async ({ page, echt }) => {
+test('Manager vergeben Mitglied und Vorstand, Manager und Admins verwaltet nur der Admin', async ({ page, echt }) => {
   const admin = await echt.konto('Heidi Admin', { role: 'verantwortlich', approver: true }), chef = await echt.konto('Carl Chef', { role: 'verantwortlich' });
   await echt.konto('Anna Muster');
-  for (const [wer, n] of [[chef, 0], [admin, 1]]) {
+  for (const [wer, opts, n] of [[chef, ['Mitglied', 'Vorstand (nur ansehen)'], 1], [admin, 4, 2]]) {
     await anmelden(page, wer);
     await reiter(page, 'Verwaltung').click();
     await page.getByRole('button', { name: 'Mitglieder', exact: true }).click();
     await expect(page.getByLabel('Gruppe von Anna Muster')).toBeVisible();
-    await expect(page.getByLabel('Rolle von Anna Muster')).toHaveCount(n);
-    await expect(page.getByRole('button', { name: 'Entfernen' })).toHaveCount(n * 2);
+    if (Array.isArray(opts)) await expect(page.getByLabel('Rolle von Anna Muster').locator('option')).toHaveText(opts);
+    else await expect(page.getByLabel('Rolle von Anna Muster').locator('option')).toHaveCount(opts);
+    await expect(page.getByLabel('Rolle von Heidi Admin')).toHaveCount(0);
+    await expect(page.getByLabel('Rolle von Carl Chef')).toHaveCount(wer === admin ? 1 : 0);
+    await expect(page.getByRole('button', { name: 'Entfernen' })).toHaveCount(n);
     await reiter(page, 'Profil').click();
     await abmelden(page);
   }

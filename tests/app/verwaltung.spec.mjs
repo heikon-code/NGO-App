@@ -292,3 +292,29 @@ test('Export: Werte, die Excel als Formel lesen würde, werden als Text geschrie
   await expect(page.getByRole('status')).toContainText('Importiert');
   expect(await echt.zeilen(`select name from public.guests`)).toEqual([{ name: '=1+1 Test' }]);
 });
+
+test('Einstiegsliste: Vorstand hakt ab, Haken anderer Helfer erscheinen von selbst', async ({ page, echt }) => {
+  await admin(echt);
+  const vera = await echt.konto('Vera Vorstand', { role: 'vorstand' }), anna = await echt.konto('Anna Muster'), ben = await echt.konto('Ben Beispiel');
+  const eid = await echt.termin({ title: 'Einstiegsumzug', seats: 10 });
+  await (await echt.verbindung(anna)).rpc('book', { eid: Number(eid), mode: 'bus', p_hin: 0, p_rueck: 3, p_kids: 1 });
+  await (await echt.verbindung(ben)).rpc('book', { eid: Number(eid), mode: 'bus', p_hin: 1, p_rueck: 3 });
+  await anmelden(page, vera);
+  await reiter(page, 'Verwaltung').click();
+  await page.getByRole('button', { name: /Einstiegsumzug/ }).click();
+  await page.getByRole('button', { name: 'Einstieg' }).click();
+  await expect(page.locator('.cksum')).toContainText('0 von 3 Personen im Bus');
+  await page.getByRole('button', { name: /Anna Muster/ }).click();
+  await expect(page.getByRole('button', { name: /Anna Muster/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.cksum')).toContainText('2 von 3 Personen im Bus · 1 fehlen');
+  await expect.poll(() => echt.wert(`select count(*)::int from public.checkins where dir = 'hin'`)).toBe(1);
+
+  await page.getByLabel('Nur Fehlende zeigen').check();
+  await expect(page.getByRole('button', { name: /Anna Muster/ })).toHaveCount(0);
+  // Ein anderer Helfer hakt Ben ab
+  await (await echt.verbindung(vera)).rpc('set_checkin', { eid: Number(eid), p_dir: 'hin', p_on: true, uid: ben.id });
+  await expect(page.locator('.cksum')).toContainText('3 von 3 Personen im Bus · alle da', { timeout: 15000 });
+
+  await page.getByRole('button', { name: 'Rückfahrt' }).click();
+  await expect(page.locator('.cksum')).toContainText('0 von 3 Personen im Bus');
+});

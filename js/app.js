@@ -63,10 +63,11 @@ async function loadAll(){
     fetchAll(()=>sb.from('signups').select('*').order('event_id').order('user_id')),
     sb.rpc('event_stats'),
     (resp||appr)?fetchAll(()=>sb.from('profiles').select('*').order('name').order('id')):Promise.resolve({data:[pr.data]}),
-    appr?sb.rpc('member_list_count'):Promise.resolve({data:null}),
+    (appr||pr.data.role==='verantwortlich')?sb.rpc('member_list_count'):Promise.resolve({data:null}),
     (appr||resp)?loadCancels():null,
     resp?fetchAll(()=>sb.from('guests').select('*').order('event_id').order('id')):Promise.resolve({data:[]}),
-    sb.rpc('vorstand_rechte')]);
+    sb.rpc('vorstand_rechte'),
+    resp?loadCheckins():null]);
   for(const r of [evs,sus,st,mem,ml,gs])if(r.error)throw r.error;
   S.mlist=ml.data;S.vr=vr?.data||{};
   S.events=evs.data.map(mapEvent);
@@ -80,6 +81,12 @@ async function loadAll(){
   S.me=uid;
 }
 // Abmeldungen nach einer Zusage: für Vorstand, Manager und Admins. Fehlt die Tabelle noch, läuft der Rest der App normal weiter
+// Einstiegsliste am Tag der Fahrt. Noch nicht gespeicherte Haken (schlechter Empfang) bleiben sichtbar.
+async function loadCheckins(){
+  const {data,error}=await fetchAll(()=>sb.from('checkins').select('event_id,dir,user_id,guest_id').order('event_id').order('dir').order('user_id').order('guest_id'));
+  if(error){console.error(error);return}
+  const n=new Set(data.map(r=>r.event_id+'|'+r.dir+'|'+(r.user_id||'g:'+r.guest_id)));
+  ckPend.forEach((on,k)=>{on?n.add(k):n.delete(k)});ck=n}
 async function loadCancels(){
   const {data,error}=await fetchAll(()=>sb.from('cancellations').select('*').order('event_id').order('user_id'));
   if(error){console.error(error);cancels={err:/^(42P01|PGRST205)$/.test(error.code||'')?'setup':errText(error)};return}
@@ -99,6 +106,7 @@ function renderDown(){const m=new Date().getMonth()+1,off=m>=4&&m<=10;
   :`<h2 style="font-size:26px">Gerade nicht erreichbar</h2><p style="margin:6px 0 0">Die App erreicht ihren Server im Moment nicht. Das liegt nicht an deinem Handy. Bitte versuch es in ein paar Minuten noch einmal.${off?' Außerhalb der Fasnachtssaison macht die App auch Sommerpause.':''}</p><button class="btn big" data-refresh="1" style="margin-top:16px">Neu laden</button>`)}
 
 // Ansicht
+let ck=new Set(),ckPend=new Map(),edir='hin',efahrt=0,eOnly=false;  // Einstiegsliste: Schlüssel termin|hin/rueck|person
 let view='termine',filter='alle',vtab='termine',adm=null,atab='bus',editing=null,done=null,offerId=null,msearch='',tsearch='',bk=null,cancels=null;
 const $=id=>document.getElementById(id);
 const me=()=>S.members.find(m=>m.id===S.me);
@@ -109,6 +117,7 @@ const isResp=()=>['verantwortlich','vorstand'].includes(me()?.role);  // sieht d
 const canEdit=()=>me()?.role==='verantwortlich'||(me()?.role==='vorstand'&&!!S.vr?.termine);  // Termine anlegen, ändern, freigeben
 const canTeil=()=>me()?.role==='verantwortlich'||(me()?.role==='vorstand'&&!!S.vr?.teilnehmer);  // Rechte aufsteigend: Vorstand < Manager < Admin  // Anmeldungen anderer ändern, zuteilen, Gäste
 const ROLES=[['mitglied','Mitglied'],['vorstand','Vorstand (nur ansehen)'],['verantwortlich','Manager (Termine und Anmeldungen bearbeiten)'],['admin','Admin (alle Rechte)']];
+const isMgr=()=>me()?.role==='verantwortlich';  // Manager oder Admin: verwaltet Mitglieder, schaltet frei
 const roleKey=m=>m.role==='verantwortlich'&&m.approver?'admin':m.role;
 const roleName=m=>({mitglied:'Mitglied',vorstand:'Vorstand',verantwortlich:'Manager',admin:'Admin'})[roleKey(m)]||'Mitglied';
 const ev=id=>S.events.find(e=>e.id===id);
@@ -246,7 +255,7 @@ function renderLogin(){
     <button class="btn big" type="submit" style="margin-top:14px">Registrierung absenden</button></form>
     <div style="text-align:center;margin-top:8px"><button class="link" data-logout="1">Abbrechen</button></div>`);
   if(session&&S.profile&&S.profile.status!=='aktiv')return authShell(`<h2 style="font-size:26px">${authMode==='regdone'?'Danke für deine Registrierung!':'Noch nicht freigeschaltet'}</h2>
-    <p style="margin:6px 0 0">${authMode==='regdone'?'Der Admin wurde per E-Mail benachrichtigt. ':'Deine Registrierung ist eingegangen. '}Sobald dein Zugang freigeschaltet ist, bekommst du eine E-Mail und kannst die App nutzen.</p>
+    <p style="margin:6px 0 0">${authMode==='regdone'?'Die Manager wurden per E-Mail benachrichtigt. ':'Deine Registrierung ist eingegangen. '}Sobald dein Zugang freigeschaltet ist, bekommst du eine E-Mail und kannst die App nutzen.</p>
     <button class="btn big" data-refresh="1" style="margin-top:16px">Status prüfen</button>
     <div style="text-align:center;margin-top:8px"><button class="link" data-logout="1">Abmelden</button></div>`);
   if(session&&!S.profile)return authShell(`<h2 style="font-size:26px">Kein Profil gefunden</h2><p style="margin:6px 0 0">${esc(loadErr||'Für dieses Konto gibt es kein Profil.')}</p><button class="btn big" data-refresh="1" style="margin-top:16px">Neu laden</button><div style="text-align:center;margin-top:8px"><button class="link" data-logout="1">Abmelden</button></div>`);
@@ -417,7 +426,7 @@ function parseImport(text){
   return {rows,errs,neu:[...neu]};
 }
 function renderListe(){
-  const ed=canTeil(),appr=!!me().approver;
+  const ed=canTeil(),appr=isMgr();
   return `<div class="card"><h2>Anmeldungen exportieren</h2><p class="small" style="margin:6px 0 0">Alle Zusagen und die Warteliste aller Termine als CSV-Datei für Excel. Die Datei hat denselben Aufbau wie der Import.</p>
   <button class="btn sec" style="margin-top:10px;width:100%" data-lexp="1">CSV-Datei herunterladen</button></div>
   ${ed?`<div class="card"><h2>Anmeldungen importieren</h2>
@@ -478,13 +487,28 @@ function renderAdm(){
   const e=ev(adm);if(!e){adm=null;return renderVerw()}
   const t=tally(e),d=pd(e.date),h=times(e.hin),r=times(e.rueck);
   const tiles=`<div class="tiles"><div class="t-bus"><b>${e.bus?used(e)+'/'+e.seats:t.an}</b><span>${e.bus?'Bus':'dabei'}</span></div><div class="t-wait"><b>${t.wait+t.offer}</b><span>Warteliste</span></div><div><b>${e.bus?t.ohne:t.kids}</b><span>${e.bus?'ohne Bus':'Kinder'}</span></div></div>`;
-  const tabs=`<div class="seg light" style="margin-top:14px">${[['bus','Busplan'],['teil','Teilnehmer'],['abs',(waitList(e).length?`Warteliste (${waitList(e).length}) · `:'')+(absagen(e).length?`Absagen (${absagen(e).length})`:'Absagen')]].map(([k,l])=>`<button data-at="${k}" aria-pressed="${atab===k}">${l}</button>`).join('')}</div>`;
+  const tabs=`<div class="seg light" style="margin-top:14px">${[['bus','Busplan'],...(e.bus?[['ein','Einstieg']]:[]),['teil','Teilnehmer'],['abs',(waitList(e).length?`Warteliste (${waitList(e).length}) · `:'')+(absagen(e).length?`Absagen (${absagen(e).length})`:'Absagen')]].map(([k,l])=>`<button data-at="${k}" aria-pressed="${atab===k}">${l}</button>`).join('')}</div>`;
   let body='';
   if(atab==='bus'){
     if(!e.bus)body='<div class="card"><p style="margin:0">Für diesen Termin fährt kein Bus. Treffpunkt vor Ort.</p></div>';
     else{const c=stopCounts(e);
       body=h.map((hv,f)=>`<section class="card"><h2 style="font-size:20px">Hinfahrt${h.length>1?' '+(f+1):''} · Abfahrt ${uhr(hv)}</h2><table>${hinStops(e).map(({i,n,m,off})=>{const cnt=who(e).filter(mb=>{const x=sg(e.id,mb.id);return onBus(x)&&Number(x.hin)===i&&(x.fahrt||0)===f}).reduce((s,mb)=>s+1+(sg(e.id,mb.id).kids||0),0);return off&&!cnt?'':`<tr><td>${i+1} · ${esc(n)} <small>${dot(addMin(hv,m))}</small></td><td class="n">${cnt}</td></tr>`}).join('')}</table></section>`).join('')
       +`<section class="card" style="margin-top:10px"><h2 style="font-size:20px">Rückfahrt · ${r.length?r.map(uhr).join(' / '):'offen'}</h2><table>${rueckStops(e).map(({i,n,off})=>off&&!c.downs[i]?'':`<tr><td>${i+1} · ${esc(n)}</td><td class="n">${c.downs[i]}</td></tr>`).join('')}</table>${c.noRet?`<div class="small muted" style="margin-top:4px">${plural(c.noRet,'Person','Personen')} ohne Rückfahrt</div>`:''}</section>`;}
+  }else if(atab==='ein'&&e.bus){
+    const hv=times(e.hin),f=Math.min(efahrt,Math.max(0,hv.length-1)),hin=edir==='hin';
+    const riders=who(e).map(m=>[m,sg(e.id,m.id)]).filter(([m,x])=>onBus(x)&&(hin?(hv.length<2||(x.fahrt||0)===f):(x.rueck!==''&&x.rueck!=null)));
+    const k=m=>e.id+'|'+edir+'|'+m.id,cnt=rs=>rs.reduce((a,[m,x])=>a+1+(x.kids||0),0);
+    const tot=cnt(riders),drin=cnt(riders.filter(([m])=>ck.has(k(m))));
+    const row=([m,x])=>{const on=ck.has(k(m));return `<button class="ckrow${on?' on':''}${ckPend.has(k(m))?' pend':''}" data-ck="${esc(m.id)}" aria-pressed="${on}"><span class="box" aria-hidden="true">${on?'✓':''}</span><span class="nm">${esc(m.name)}${x.kids?` <small>+${plural(x.kids,'Kind','Kinder')}</small>`:''}${m.guest?' <small class="muted">ohne App-Konto</small>':''}</span></button>`};
+    const groups=(hin?hinStops(e):rueckStops(e)).map(st=>{const rs=riders.filter(([m,x])=>Number(hin?x.hin:x.rueck)===st.i).sort((a,b)=>a[0].name.localeCompare(b[0].name,'de'));
+      const shown=eOnly?rs.filter(([m])=>!ck.has(k(m))):rs;
+      return rs.length?`<section class="card" style="margin-top:10px"><h2 style="font-size:18px">${st.i+1} · ${esc(st.n)} <small class="muted">${cnt(rs.filter(([m])=>ck.has(k(m))))}/${cnt(rs)}</small></h2>${shown.map(row).join('')||'<p class="small muted" style="margin:6px 0 0">Alle da.</p>'}</section>`:''}).join('');
+    body=`<div class="seg light" style="margin-top:0;margin-bottom:2px">${[['hin','Hinfahrt'],['rueck','Rückfahrt']].map(([d,l])=>`<button data-edir="${d}" aria-pressed="${edir===d}">${l}</button>`).join('')}</div>
+    ${hin&&hv.length>1?`<div class="seg light" style="margin-top:8px">${hv.map((t,i)=>`<button data-efahrt="${i}" aria-pressed="${f===i}">Fahrt ${i+1} · ${uhr(t)}</button>`).join('')}</div>`:''}
+    <div class="card cksum" style="margin-top:10px"><b>${drin} von ${plural(tot,'Person','Personen')}</b> im Bus${tot-drin?` · <span class="miss">${tot-drin} fehlen</span>`:tot?' · alle da':''}
+    <label class="chk" style="margin-top:4px"><input type="checkbox" id="eOnly" ${eOnly?'checked':''}> Nur Fehlende zeigen</label>
+    <p class="small muted" style="margin:2px 0 0">Tippe beim Einsteigen auf den Namen. Kinder zählen mit. Mehrere Helfer können gleichzeitig abhaken, die Liste aktualisiert sich von selbst.</p></div>
+    ${groups||'<div class="card"><p style="margin:0">Niemand für diese Fahrt angemeldet.</p></div>'}`;
   }else if(atab==='teil'){
     const all=who(e).filter(m=>sg(e.id,m.id)?.s==='an'),tq=tsearch.toLowerCase(),ins=all.filter(m=>!tq||m.name.toLowerCase().includes(tq));
     body=`<label class="l" for="tS" style="margin-top:0">Suchen</label><input class="inp" id="tS" value="${esc(tsearch)}" placeholder="Name" style="margin-bottom:10px">
@@ -540,18 +564,20 @@ function renderMitglieder(){
   const q=msearch.toLowerCase(),list=S.members.filter(m=>!q||m.name.toLowerCase().includes(q)||(m.email||'').toLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name));
   const nR=S.members.filter(m=>m.role==='verantwortlich').length,nV=S.members.filter(m=>m.role==='vorstand').length;
   const pend=S.pending.slice().sort((a,b)=>a.at-b.at).map(p=>{const h=Math.round((Date.now()-p.at)/36e5);return `<div class="preg"><div><b>${esc(p.name)}</b> <small class="muted">${GROUPS[p.group]||''}</small><br><small>${esc(p.email)}</small><br><small class="muted">registriert ${h<1?'gerade eben':h<24?'vor '+h+' Std.':'vor '+Math.round(h/24)+' Tag'+(Math.round(h/24)>1?'en':'')}</small></div>
-  <div class="pact"><select class="inp" id="pr${p.id}" aria-label="Rolle für ${esc(p.name)}">${ROLES.filter(([k])=>k!=='admin').map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select><button class="btn" data-approve="${p.id}">Freischalten</button><button class="link" data-reject="${p.id}">Ablehnen</button></div></div>`}).join('');
-  const appr=me()?.approver,names=S.members.filter(m=>m.approver).map(m=>esc(m.name)).join(', ')||'niemand';
+  <div class="pact"><select class="inp" id="pr${p.id}" aria-label="Rolle für ${esc(p.name)}">${ROLES.filter(([k])=>me()?.approver?k!=='admin':k==='mitglied'||k==='vorstand').map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select><button class="btn" data-approve="${p.id}">Freischalten</button><button class="link" data-reject="${p.id}">Ablehnen</button></div></div>`}).join('');
+  const appr=isMgr(),adm=!!me()?.approver,low=m=>['mitglied','vorstand'].includes(roleKey(m));
+  const mayRole=m=>m.id!==S.me&&(adm||(appr&&low(m))),roles=adm?ROLES:ROLES.filter(([k])=>k==='mitglied'||k==='vorstand');
+  const names=S.members.filter(m=>m.role==='verantwortlich'&&!m.approver).map(m=>esc(m.name)).join(', ')||S.members.filter(m=>m.approver).map(m=>esc(m.name)).join(', ')||'niemand';
   return `<div class="card"><h2>${S.members.length} Mitglieder</h2><p class="small muted" style="margin:2px 0 0">${nR} Manager und Admins · ${nV?nV+' Vorstand · ':''}${S.pending.length} Registrierung${S.pending.length===1?'':'en'} offen</p>
   <label class="l" for="mS">Suchen</label><input class="inp" id="mS" value="${esc(msearch)}" placeholder="Name oder E-Mail">
   <div style="margin-top:6px">${list.map(m=>`<div class="mrow"><div><b>${esc(m.name)}</b>${m.status==='eingeladen'?' <span class="tag warn">eingeladen</span>':''}<br><small>${esc(m.email||'')}</small></div>
   ${me()?.role==='verantwortlich'?`<select class="inp" data-mg="${m.id}" aria-label="Gruppe von ${esc(m.name)}">${Object.entries(GROUPS).map(([k,l])=>`<option value="${k}" ${m.group===k?'selected':''}>${l}</option>`).join('')}</select>`:`<small class="muted">${GROUPS[m.group]||''}</small>`}
-  ${appr&&m.id!==S.me?`<select class="inp" data-mr="${m.id}" aria-label="Rolle von ${esc(m.name)}">${ROLES.map(([k,l])=>`<option value="${k}" ${roleKey(m)===k?'selected':''}>${l}</option>`).join('')}</select>`:`<small class="muted">${roleName(m)}</small>`}${m.id===S.me||!appr?'':`<button class="link" data-mdel="${m.id}">Entfernen</button>`}</div>`).join('')||'<p class="empty">Niemand gefunden.</p>'}</div></div>
-  ${S.pending.length?(appr?`<div class="card pendcard"><h2>Neue Registrierungen (${S.pending.length})</h2><p class="small muted" style="margin:2px 0 8px">Über jede neue Registrierung bekommst du eine E-Mail. Erst nach dem Freischalten kann sich die Person anmelden.</p>${pend}</div>`:`<div class="card"><h2>Neue Registrierungen (${S.pending.length})</h2><p class="small muted" style="margin:2px 0 0">Freigeschaltet wird vom Admin (${names}).</p></div>`):''}<div class="card"><h2>Neue Mitglieder</h2><p class="small" style="margin:6px 0 0">Schick neuen Mitgliedern den Link zur App, z. B. per WhatsApp. Dort tippen sie auf „Jetzt registrieren“. ${appr?'Steht ihre E-Mail-Adresse auf der Mitgliederliste, sind sie nach der Bestätigung ihrer Adresse sofort freigeschaltet. Sonst bekommst du eine E-Mail und schaltest sie hier frei.':'Danach bekommt der Admin eine E-Mail und schaltet sie hier frei.'}</p><button class="btn big" data-copyreg="1" style="margin-top:14px">Link zur App kopieren</button></div>
+  ${mayRole(m)?`<select class="inp" data-mr="${m.id}" aria-label="Rolle von ${esc(m.name)}">${roles.map(([k,l])=>`<option value="${k}" ${roleKey(m)===k?'selected':''}>${l}</option>`).join('')}</select>`:`<small class="muted">${roleName(m)}</small>`}${mayRole(m)?`<button class="link" data-mdel="${m.id}">Entfernen</button>`:''}</div>`).join('')||'<p class="empty">Niemand gefunden.</p>'}</div></div>
+  ${S.pending.length?(appr?`<div class="card pendcard"><h2>Neue Registrierungen (${S.pending.length})</h2><p class="small muted" style="margin:2px 0 8px">Über jede neue Registrierung bekommen die Manager eine E-Mail (gibt es keinen Manager, die Admins). Erst nach dem Freischalten kann sich die Person anmelden.</p>${pend}</div>`:`<div class="card"><h2>Neue Registrierungen (${S.pending.length})</h2><p class="small muted" style="margin:2px 0 0">Freigeschaltet wird von: ${names}.</p></div>`):''}<div class="card"><h2>Neue Mitglieder</h2><p class="small" style="margin:6px 0 0">Schick neuen Mitgliedern den Link zur App, z. B. per WhatsApp. Dort tippen sie auf „Jetzt registrieren“. ${appr?'Steht ihre E-Mail-Adresse auf der Mitgliederliste, sind sie nach der Bestätigung ihrer Adresse sofort freigeschaltet. Sonst bekommen die Manager eine E-Mail und schalten sie hier frei.':'Danach bekommen die Manager eine E-Mail und schalten sie frei.'}</p><button class="btn big" data-copyreg="1" style="margin-top:14px">Link zur App kopieren</button></div>
   ${appr?`<div class="card"><h2>Rechte des Vorstands</h2><p class="small" style="margin:6px 0 0">Der Vorstand sieht die Verwaltung immer. Zusätzlich darf er:</p>
   <label class="chk" style="margin-top:8px"><input type="checkbox" id="vrT" ${S.vr?.termine?'checked':''}> Termine anlegen, bearbeiten und freigeben</label>
   <label class="chk"><input type="checkbox" id="vrP" ${S.vr?.teilnehmer?'checked':''}> Anmeldungen ändern, Plätze zuteilen und Personen ohne Konto eintragen</label>
-  <p class="small muted" style="margin:6px 0 0">Rollen vergeben, Registrierungen freischalten und Mitglieder entfernen können nur Admins.</p></div>`:''}`;
+  <p class="small muted" style="margin:6px 0 0">Manager und Admins ernennen, absetzen oder entfernen kann nur ein Admin.</p></div>`:''}`;
 }
 
 function render(){
@@ -568,7 +594,7 @@ function render(){
   const tabs=[['termine','Termine',I.cal],['meine','Meine Fahrten',I.bus]];
   if(isResp())tabs.push(['verw','Verwaltung',I.home]);
   tabs.push(['profil','Profil',I.user]);
-  $('nav').innerHTML=tabs.map(([k,l,ic])=>`<button data-v="${k}" ${view===k?'aria-current="page"':''}>${ic}${l}${k==='verw'&&S.pending.length&&me()?.approver?` <i class="cnt">${S.pending.length}</i>`:''}</button>`).join('');
+  $('nav').innerHTML=tabs.map(([k,l,ic])=>`<button data-v="${k}" ${view===k?'aria-current="page"':''}>${ic}${l}${k==='verw'&&S.pending.length&&isMgr()?` <i class="cnt">${S.pending.length}</i>`:''}</button>`).join('');
 }
 
 function go(v){view=v;render();scrollTo(0,0)}
@@ -665,9 +691,10 @@ function legalSheet(k){const v=CFG.verein||{};
   <p><b>Was wir speichern:</b> Name, E-Mail-Adresse, Gruppe (Häs, Guggi, passiv), Anzahl deiner Kinder unter 16 (ohne Namen und Geburtsdaten), Rolle in der App, deine Zu- und Absagen mit Haltestelle, Fahrt und Anzahl der mitfahrenden Kinder (ohne Namen), den Grund einer Absage, falls du einen angibst (bitte keine Angaben zur Gesundheit), sowie den Zeitpunkt deiner Zustimmung.</p>
   <p><b>Abmeldungen:</b> Warst du angemeldet und meldest dich wieder ab, speichern wir zusätzlich den Zeitpunkt. Vorstand, Manager und Admins sehen in einer Liste, wer sich von welchem Termin wieder abgemeldet hat, um die Fahrten besser planen zu können (berechtigtes Interesse, Art. 6 Abs. 1 lit. f DSGVO). Meldest du dich wieder an, wird der Eintrag gelöscht. Du kannst dem widersprechen, wende dich dazu an den Verein.</p>
   <p><b>Wozu:</b> Organisation der Fahrten und Veranstaltungen des Vereins (Art. 6 Abs. 1 lit. b und f DSGVO, Mitgliedschaft und berechtigtes Interesse an der Busplanung) und auf Grundlage deiner Einwilligung (Art. 6 Abs. 1 lit. a DSGVO).</p>
-  <p><b>Freischaltung:</b> Bei der Registrierung gleichen wir deine bestätigte E-Mail-Adresse mit der Mitgliederliste des Vereins (Vorname, Nachname, E-Mail) ab. Stimmt sie überein, wirst du automatisch freigeschaltet, sonst prüft ein Admin deine Registrierung. Die Liste sehen nur die Admins.</p>
-  <p><b>Personen ohne App-Konto:</b> Manager und Admins (und der Vorstand, wenn ein Admin es freigibt) können Personen ohne Konto (z. B. Gäste oder Mitglieder ohne Smartphone) für einen Termin eintragen. Das geht auch über den Import einer Anmeldeliste. Gespeichert werden nur der Name, die Anzahl der Kinder, die Haltestelle und, falls in der Liste angegeben, die E-Mail-Adresse. Die Adresse dient nur dazu, die Anmeldung dem Konto zuzuordnen, wenn sich die Person später registriert. Diese Personen bekommen keine E-Mails, die Einträge werden nach der Saison gelöscht.</p>
-  <p><b>Wer sieht was:</b> Mitglieder sehen nur Anzahlen. Namen der Teilnehmenden sehen nur die Manager, die Admins und der Vorstand des Vereins. Der Vorstand darf dort nur ändern, was ein Admin freigegeben hat. Die Liste der Abmeldungen sehen nur Vorstand, Manager und Admins.</p>
+  <p><b>Freischaltung:</b> Bei der Registrierung gleichen wir deine bestätigte E-Mail-Adresse mit der Mitgliederliste des Vereins (Vorname, Nachname, E-Mail) ab. Stimmt sie überein, wirst du automatisch freigeschaltet, sonst prüft ein Manager deine Registrierung. Die Liste sehen nur Manager und Admins.</p>
+  <p><b>Einstiegsliste:</b> Am Tag der Fahrt haken Vorstand, Manager und Admins ab, wer in den Bus eingestiegen ist (nur ja oder nein, mit Uhrzeit). Diese Haken sehen nur sie und du deinen eigenen. Sie werden mit den Anmeldungen nach der Saison gelöscht.</p>
+  <p><b>Personen ohne App-Konto:</b> Manager und Admins (und der Vorstand, wenn ein Manager oder Admin es freigibt) können Personen ohne Konto (z. B. Gäste oder Mitglieder ohne Smartphone) für einen Termin eintragen. Das geht auch über den Import einer Anmeldeliste. Gespeichert werden nur der Name, die Anzahl der Kinder, die Haltestelle und, falls in der Liste angegeben, die E-Mail-Adresse. Die Adresse dient nur dazu, die Anmeldung dem Konto zuzuordnen, wenn sich die Person später registriert. Diese Personen bekommen keine E-Mails, die Einträge werden nach der Saison gelöscht.</p>
+  <p><b>Wer sieht was:</b> Mitglieder sehen nur Anzahlen. Namen der Teilnehmenden sehen nur die Manager, die Admins und der Vorstand des Vereins. Der Vorstand darf dort nur ändern, was ein Manager oder Admin freigegeben hat. Die Liste der Abmeldungen sehen nur Vorstand, Manager und Admins.</p>
   <p><b>Dienstleister:</b> Datenbank und Anmeldung bei Supabase (Server in Frankfurt, EU), E-Mail-Versand über Brevo (EU). Die App-Dateien werden über ${esc(v.hoster||'GitHub Pages')} ausgeliefert, dabei wird technisch bedingt deine IP-Adresse verarbeitet. Kein Tracking, keine Werbung, keine Schriften oder Bilder von fremden Servern.</p>
   <p><b>Speicherdauer:</b> Anmeldungen, eingetragene Personen ohne Konto und die Liste der Abmeldungen werden nach der Saison gelöscht, dein Konto, bis du es löschst oder austrittst.</p>
   <p><b>Deine Rechte:</b> Auskunft, Berichtigung, Löschung, Einschränkung, Widerspruch, Datenübertragbarkeit und Widerruf deiner Einwilligung. Dein Konto kannst du jederzeit selbst unter Profil löschen. Du kannst dich bei einer Datenschutz-Aufsichtsbehörde beschweren, z. B. beim Landesbeauftragten für Datenschutz Baden-Württemberg.</p>
@@ -746,6 +773,14 @@ document.addEventListener('click',evn=>{
   if(ds.adm){adm=ds.adm;atab='bus';tsearch='';return go('verw')}
   if(ds.admback){adm=null;return go('verw')}
   if(ds.at){atab=ds.at;return render()}
+  if(ds.edir){edir=ds.edir;return render()}
+  if(ds.efahrt){efahrt=Number(ds.efahrt);return render()}
+  if(ds.ck){const e=ev(adm),m=e&&who(e).find(x=>x.id===ds.ck);if(!m)return;
+    const k=e.id+'|'+edir+'|'+m.id,on=!ck.has(k);on?ck.add(k):ck.delete(k);ckPend.set(k,on);render();
+    rpc('set_checkin',{eid:Number(e.id),p_dir:edir,p_on:on,uid:m.guest?null:m.id,gid:m.guest?m.gid:null})
+      .then(()=>{if(ckPend.get(k)===on){ckPend.delete(k);render()}})
+      .catch(err=>{console.error(err);if(ckPend.get(k)!==on)return;ckPend.delete(k);on?ck.delete(k):ck.add(k);render();toast(m.name+': nicht gespeichert. '+errText(err))});
+    return}
   if(ds.copy)return copyList(ds.copy);
   if(ds.edit){editing=ds.edit;adm=null;vtab='neu';return go('verw')}
   if(ds.del){const e=ev(ds.del);return openSheet(`<h2>Termin löschen?</h2><p>„${esc(e.title)}“ und alle Anmeldungen dazu werden gelöscht.</p><div class="stack"><button class="btn big" style="background:var(--no)" data-delok="${e.id}">Ja, löschen</button><button class="btn sec" data-close>Abbrechen</button></div>`,'Termin löschen')}
@@ -755,6 +790,7 @@ document.addEventListener('click',evn=>{
 });
 document.addEventListener('change',evn=>{
   const el=evn.target;
+  if(el.id==='eOnly'){eOnly=el.checked;return render()}
   if(am&&el.id==='amG'){am.gname=el.value;return}
   if(am&&el.id==='amU'){am.uid=el.value;const x=sg(am.eid,am.uid);am.kids=x?.kids||0;return renderAdminEdit()}
   if(am&&el.id==='amH'){am.hin=Number(el.value);return}
@@ -819,6 +855,8 @@ async function boot(){
   await reload();booted=true;render();
   if(!session&&!down)checkDown().then(d=>{if(d==='pause'){down=d;render()}});
   setInterval(()=>{if(down&&document.visibilityState==='visible')reload()},60000);
+  // Einstiegsliste: alle 10 Sekunden die Haken der anderen Helfer holen
+  setInterval(async()=>{if(document.visibilityState!=='visible'||view!=='verw'||!adm||atab!=='ein'||busy||ckPend.size)return;const vor=[...ck].join();await loadCheckins();if([...ck].join()!==vor&&view==='verw'&&atab==='ein')render()},10000);
   if(location.hash&&/access_token|error/.test(location.hash)){
     if(/error_description/.test(location.hash))toast('Der Link ist abgelaufen oder wurde schon benutzt. Bitte fordere einen neuen an.');
     history.replaceState(null,'',location.pathname+location.search)}

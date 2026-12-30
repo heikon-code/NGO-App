@@ -10,6 +10,18 @@ Die Versionen bis 1.5.0 wurden am 29.12.2026 aus dem Verlauf des Repositorys nac
 
 ## [Unveröffentlicht]
 
+## [1.11.0] – 2026-12-30 (Datenbank)
+
+### Neu
+- Einstiegsliste für den Tag der Busfahrt: Unter Verwaltung, Termin, Reiter „Einstieg“ haken Vorstand, Manager und Admins ab, wer eingestiegen ist, getrennt nach Hin- und Rückfahrt und nach Haltestelle. Oben steht, wie viele noch fehlen, auf Wunsch nur die Fehlenden. Kinder und Personen ohne App-Konto zählen mit. Mehrere Helfer können gleichzeitig abhaken, die Liste aktualisiert sich von selbst. Bei schlechtem Empfang versucht die App das Speichern erneut.
+
+### Geändert
+- Manager verwalten die App jetzt selbstständig: Sie schalten neue Registrierungen frei oder lehnen sie ab, machen Mitglieder zum Vorstand und zurück, entfernen Mitglieder, stellen die Rechte des Vorstands ein, pflegen die Mitgliederliste und löschen alte Anmeldungen.
+- Manager und Admins ernennen, absetzen oder entfernen kann weiterhin nur ein Admin.
+- Die E-Mails zu neuen Registrierungen und freien Busplätzen gehen jetzt an die Manager. Nur wenn es keinen Manager gibt, bekommen sie die Admins.
+- Zu neuen Registrierungen gehen höchstens 10 Hinweis-Mails pro Tag raus. Alle offenen Registrierungen stehen ohnehin in der App.
+- Datenschutzerklärung entsprechend angepasst.
+
 ## [1.10.0] – 2026-12-29 (Datenbank)
 
 ### Geändert

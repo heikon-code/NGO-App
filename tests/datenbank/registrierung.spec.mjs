@@ -44,10 +44,27 @@ test('ein aktives Mitglied lässt sich nicht über "Ablehnen" löschen', async (
   await expect(db.rpc(admin, 'reject_member', { uid: anna })).rejects.toThrow('nicht_gefunden');
 });
 
-test('freischalten und ablehnen darf nur der Admin', async ({ db }) => {
+test('freischalten und ablehnen dürfen Manager und Admins, als Manager freischalten nur der Admin', async ({ db }) => {
+  const admin = await db.admin();
+  const chef = await db.verantwortlich(), vor = await db.mitglied('Vera', { role: 'vorstand' }), anna = await db.mitglied('Anna'), neu = await registriere(db, 'neu@beispiel.test', 'Neu Hier');
+  await expect(db.rpc(chef, 'approve_member', { uid: neu, p_role: 'verantwortlich' })).rejects.toThrow('keine_berechtigung');
+  await db.rpc(chef, 'approve_member', { uid: neu, p_role: 'vorstand' });
+  expect(await db.wert('select status || \'/\' || role from public.profiles where id = $1', [neu])).toBe('aktiv/vorstand');
+  const zwei = await registriere(db, 'zwei@beispiel.test', 'Zwei Hier');
+  await db.rpc(chef, 'reject_member', { uid: zwei });
+  const drei = await registriere(db, 'drei@beispiel.test', 'Drei Hier');
+  await db.rpc(admin, 'approve_member', { uid: drei, p_role: 'verantwortlich' });
+  const vier = await registriere(db, 'vier@beispiel.test', 'Vier Hier');
+  for (const wer of [vor, anna, vier]) {
+    await expect(db.rpc(wer, 'approve_member', { uid: vier })).rejects.toThrow('keine_berechtigung');
+    await expect(db.rpc(wer, 'reject_member', { uid: vier })).rejects.toThrow('keine_berechtigung');
+  }
+});
+
+test('Mitglieder und offene Registrierungen schalten nicht frei', async ({ db }) => {
   await db.admin();
-  const chef = await db.verantwortlich(), anna = await db.mitglied('Anna'), neu = await registriere(db, 'neu@beispiel.test', 'Neu Hier');
-  for (const wer of [chef, anna, neu]) {
+  const anna = await db.mitglied('Anna'), neu = await registriere(db, 'neu@beispiel.test', 'Neu Hier');
+  for (const wer of [anna, neu]) {
     await expect(db.rpc(wer, 'approve_member', { uid: neu })).rejects.toThrow('keine_berechtigung');
     await expect(db.rpc(wer, 'reject_member', { uid: neu })).rejects.toThrow('keine_berechtigung');
   }

@@ -78,7 +78,7 @@ test('wer E-Mails abbestellt hat, bekommt beim Nachrücken keine', async ({ db }
   expect((await post(db)).filter(x => x.an === 'anna@beispiel.test')).toEqual([]);
 });
 
-test('Registrierung: Admin wird benachrichtigt, danach die Person', async ({ db }) => {
+test('Registrierung: Manager werden benachrichtigt (nicht der Admin), danach die Person', async ({ db }) => {
   await einschalten(db);
   const admin = await db.admin(), neu = randomUUID();
   await db.verantwortlich();
@@ -86,7 +86,19 @@ test('Registrierung: Admin wird benachrichtigt, danach die Person', async ({ db 
   await db.rpc(neu, 'complete_registration', { p_name: 'Neu Hier', p_grp: 'haes' });
   await db.rpc(admin, 'approve_member', { uid: neu });
   expect((await post(db)).map(x => [x.an, x.betreff])).toEqual([
-    ['admin@beispiel.test', 'Neue Registrierung: Neu Hier'],
+    ['verantwortlich@beispiel.test', 'Neue Registrierung: Neu Hier'],
     ['neu@beispiel.test', 'Dein Zugang ist freigeschaltet'],
   ]);
+});
+
+test('Registrierung: höchstens 10 Hinweise pro Tag an die Manager', async ({ db }) => {
+  await einschalten(db);
+  await db.admin();
+  await db.verantwortlich();
+  for (let i = 0; i < 12; i++) {
+    const neu = randomUUID();
+    await db.c.query('insert into auth.users (id, email) values ($1, $2)', [neu, `neu${i}@beispiel.test`]);
+    await db.rpc(neu, 'complete_registration', { p_name: 'Neu ' + i, p_grp: 'haes' });
+  }
+  expect((await post(db)).filter(x => x.betreff.startsWith('Neue Registrierung')).length).toBe(10);
 });
