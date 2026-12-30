@@ -46,9 +46,10 @@ test('über den Knopf "Wieder abmelden" wird der Platz frei', async ({ page, ech
   await karte(page, 'Nachtumzug').getByRole('button', { name: 'Anmelden' }).click();
   await dialog(page).getByRole('button', { name: 'verbindlich buchen' }).click();
   await page.getByRole('button', { name: 'Wieder abmelden' }).click();
+  await dialog(page).getByLabel('Grund (freiwillig)').fill('krank');
   await dialog(page).getByRole('button', { name: 'Ja, abmelden' }).click();
   await expect(page.getByRole('heading', { name: 'Abmeldung erfolgreich' })).toBeVisible();
-  expect(await echt.anmeldung(eid, anna.id)).toBeUndefined();
+  expect(await echt.anmeldung(eid, anna.id)).toMatchObject({ status: 'ab', why: 'krank', hin: null });
 });
 
 test('voller Bus: Warteliste, Admin teilt den frei gewordenen Platz zu', async ({ page, echt }) => {

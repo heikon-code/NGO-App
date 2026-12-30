@@ -751,8 +751,8 @@ document.addEventListener('click',evn=>{
   if(ds.kidprof){closeSheet();return go('profil')}
   if(ds.bksave)return saveBook();
   if(ds.bkclear)return act(async()=>{await rpc('withdraw',{eid:Number(bk.id)});closeSheet();await reload();toast('Antwort zurückgenommen')});
-  if(ds.cancel){const e=ev(ds.cancel),x=sg(e.id,S.me);return openSheet(`<h2>${x?.s==='warte'?'Von der Warteliste nehmen?':'Vom Bus abmelden?'}</h2><p>${esc(e.title)}, ${dateLong(e)}. ${x?.s==='warte'?'Du verlierst deinen Platz auf der Warteliste.':'Dein Platz wird für andere frei.'}</p><div class="stack"><button class="btn big" data-really="${e.id}">Ja, abmelden</button><button class="btn sec" data-close>Nein, doch nicht</button></div>`,'Abmelden')}
-  if(ds.really)return act(async()=>{await rpc('withdraw',{eid:Number(ds.really)});done={kind:'frei',id:ds.really};closeSheet();await reload();go('done')});
+  if(ds.cancel){const e=ev(ds.cancel),x=sg(e.id,S.me);return openSheet(`<h2>${x?.s==='warte'?'Von der Warteliste nehmen?':'Vom Bus abmelden?'}</h2><p>${esc(e.title)}, ${dateLong(e)}. ${x?.s==='warte'?'Du verlierst deinen Platz auf der Warteliste.':'Dein Platz wird für andere frei.'}</p><label class="lbl" for="cW" style="display:block">${e.pflicht?'Pflichttermin: Grund für die Absage':'Grund (freiwillig)'}</label><input class="inp" id="cW" style="margin:6px 0 12px" maxlength="200" placeholder="z. B. krank, Arbeit"><div class="stack"><button class="btn big" data-really="${e.id}">Ja, abmelden</button><button class="btn sec" data-close>Nein, doch nicht</button></div>`,'Abmelden')}
+  if(ds.really)return act(async()=>{await rpc('book',{eid:Number(ds.really),mode:'nicht',p_why:($('cW')?.value||'').trim()});done={kind:'frei',id:ds.really};closeSheet();await reload();go('done')});
   if('amed' in ds&&ds.ame)return openAdminEdit(ds.ame,ds.amed,!!ds.amz);
   if(ds.amm){am.mode=ds.amm;return renderAdminEdit()}
   if(ds.amk){am.kids=Math.max(0,Math.min(8,am.kids+Number(ds.amk)));return renderAdminEdit()}
