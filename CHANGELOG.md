@@ -10,6 +10,11 @@ Die Versionen bis 1.5.0 wurden am 29.12.2026 aus dem Verlauf des Repositorys nac
 
 ## [Unveröffentlicht]
 
+## [1.11.1] – 2026-12-30
+
+### Geändert
+- Wer sich nach einer Zusage über „Wieder abmelden“ oder „Von der Warteliste nehmen“ austrägt, kann jetzt einen Grund eintragen (bei Pflichtterminen wird danach gefragt). Die Person steht dann bei den Absagen mit Grund und dem Hinweis „war angemeldet“.
+
 ## [1.11.0] – 2026-12-30 (Datenbank)
 
 ### Neu
