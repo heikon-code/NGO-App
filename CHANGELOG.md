@@ -10,6 +10,12 @@ Die Versionen bis 1.5.0 wurden am 29.12.2026 aus dem Verlauf des Repositorys nac
 
 ## [Unveröffentlicht]
 
+## [1.11.2] – 2026-12-30
+
+### Geändert
+- „Ändern“ bei einer Anmeldung zeigt oben, was aktuell gebucht ist: Bus oder ohne Bus, Plätze, Kinder, Einstieg und Rückfahrt, Warteliste oder Absage mit Grund.
+- Darunter lässt sich alles ändern: absagen, ohne Bus, Einstieg, Rückfahrt und Kinder. Der Knopf heißt dort „Änderung speichern“ statt „verbindlich buchen“ und zeigt „Nichts geändert“, solange nichts geändert ist. So ist klar, dass die Plätze schon gebucht sind.
+
 ## [1.11.1] – 2026-12-30
 
 ### Geändert

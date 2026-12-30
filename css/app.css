@@ -237,3 +237,8 @@ hr.sep{border:0;border-top:3px solid var(--ink);opacity:.35;margin:26px 0 4px}
 .ckrow.on .nm{color:var(--mute)}
 .ckrow.pend{opacity:.6}
 .cksum b{font-size:17px}.cksum .miss{color:var(--no);font-weight:600}
+/* Anmeldung ändern: aktueller Stand */
+.curbook{margin-top:12px;padding:12px 14px;border-radius:12px;background:var(--okbg);color:var(--okink);font-size:14px;line-height:1.5}
+.curbook .eyebrow{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin-bottom:2px;color:var(--okink)}
+.curbook.no{background:var(--nobg);color:var(--no)}.curbook.no .eyebrow{color:var(--no)}
+.curbook.wait{background:var(--waitbg);color:var(--waitink)}.curbook.wait .eyebrow{color:var(--waitink)}

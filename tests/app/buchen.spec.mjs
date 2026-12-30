@@ -19,14 +19,19 @@ test('anmelden, Bus buchen, ändern und wieder absagen', async ({ page, echt }) 
   await expect(k).toContainText('Angemeldet mit Bus');
   await expect(k).toContainText('8 frei');
   await k.getByRole('button', { name: 'Ändern' }).click();
+  await expect(dialog(page).locator('.curbook')).toContainText('Mit Bus, 2 Plätze fest gebucht (du und 1 Kind)');
+  await expect(dialog(page).locator('.curbook')).toContainText('Einstieg: 2 · Weilersbacher Weg, Oberried');
+  await expect(dialog(page).getByRole('button', { name: 'Nichts geändert' })).toBeDisabled();
   await dialog(page).getByRole('button', { name: 'Ein Kind weniger' }).click();
-  await dialog(page).getByRole('button', { name: '1 Platz verbindlich buchen' }).click();
+  await expect(dialog(page)).toContainText('Danach 1 Platz statt 2 gebucht');
+  await dialog(page).getByRole('button', { name: 'Änderung speichern' }).click();
   await expect(page.getByRole('heading', { name: 'Änderung gespeichert' })).toBeVisible();
   await page.getByRole('button', { name: 'Zurück zu den Terminen' }).click();
 
   await reiter(page, 'Meine Fahrten').click();
   await k.getByRole('button', { name: 'Ändern' }).click();
-  await dialog(page).getByRole('button', { name: 'Komme nicht' }).click();
+  await expect(dialog(page).locator('.curbook')).toContainText('Mit Bus, 1 Platz fest gebucht');
+  await dialog(page).getByRole('button', { name: 'Absagen' }).click();
   await dialog(page).getByLabel('Grund').fill('krank');
   await dialog(page).getByRole('button', { name: 'Absage speichern' }).click();
   await expect(page.getByRole('heading', { name: 'Absage gespeichert' })).toBeVisible();
