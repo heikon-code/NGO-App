@@ -643,11 +643,23 @@ function openBook(id){const e=ev(id),x=sg(id,S.me)||{};
   bk={id,mode:x.s==='ab'?'nicht':(onBus(x)||x.s==='warte'||x.s==='angebot')?'bus':x.s==='an'?'ohne':(e.bus?'bus':'ohne'),
     hin:x.hin!==''&&x.hin!=null?Number(x.hin):0,rueck:x.s&&x.hin!==''&&x.hin!=null?(x.rueck===''?'':Number(x.rueck)):3,fahrt:x.fahrt||0,kids:(x.kids||0)+(onBus(x)?x.extra||0:0),why:x.why||''};
   bk.maxk=Math.max(S.profile?.kids_u16??0,(x.kids||0)+(onBus(x)?x.extra||0:0));bk.kset=S.profile?.kids_u16!=null||(x.kids||0)>0;
+  bk.orig=x.s?bkKey(e):null;  // Stand beim Öffnen: Ist nichts geändert, gibt es nichts zu speichern
   renderBook(true)}
+const bkKey=e=>JSON.stringify([bk.mode,bk.mode==='bus'?[bk.hin,bk.rueck,bk.fahrt]:0,bk.mode!=='nicht'&&e.kids?bk.kids:0,bk.mode==='nicht'?(bk.why||'').trim():'']);
+// Was aktuell gebucht ist, in Worten
+function curBook(e,x){
+  if(x.s==='ab')return `<b>Abgesagt</b>${x.why?'<br>Grund: '+esc(x.why):''}`;
+  const kids=x.kids?` mit ${plural(x.kids,'Kind','Kinder')}`:'';
+  if(x.s==='warte'||x.s==='angebot')return `<b>Auf der Warteliste</b>${kids}`;
+  if(!onBus(x))return `<b>Dabei${e.bus?', ohne Bus':''}</b>${kids}`;
+  const h=hinStops(e).find(st=>st.i===Number(x.hin)),r=x.rueck!==''&&x.rueck!=null?rueckStops(e).find(st=>st.i===Number(x.rueck)):null,ht=times(e.hin);
+  return `<b>Mit Bus, ${plural(1+(x.kids||0),'Platz','Plätze')} fest gebucht</b>${x.kids?` (du und ${plural(x.kids,'Kind','Kinder')})`:''}
+    ${ht.length>1?`<br>Fahrt ${(x.fahrt||0)+1}`:''}<br>Einstieg: ${h?`${h.i+1} · ${esc(h.n)} <small>${dot(stopTime(e,x.fahrt||0,h.i))}</small>`:'–'}
+    <br>Rückfahrt: ${r?`Ausstieg ${r.i+1} · ${esc(r.n)}`:'fährt nicht mit zurück'}${x.extra?`<br>Dazu ${plural(x.extra,'weiteres Kind','weitere Kinder')} auf der Warteliste`:''}`}
 function renderBook(first){
   const e=ev(bk.id),x=sg(e.id,S.me),h=times(e.hin),r=times(e.rueck),fr=free(e,S.me),need=1+(e.kids?bk.kids:0);
   const ow=othersWait(e),wait=bk.mode==='bus'&&!holds(x)&&(fr<1||ow);
-  const modes=[e.bus?['bus','Mit Bus']:null,['ohne',e.bus?'Ohne Bus':'Ich komme'],['nicht','Komme nicht']].filter(Boolean);
+  const modes=[e.bus?['bus','Mit Bus']:null,['ohne',e.bus?'Ohne Bus':'Ich komme'],['nicht',x?.s==='an'||x?.s==='warte'?'Absagen':'Komme nicht']].filter(Boolean);
   let mid='';
   if(bk.mode==='bus'){
     if(h.length>1)mid+=`<div class="lbl">Welche Fahrt?</div><div class="seg" style="margin-top:6px">${h.map((v,i)=>`<button data-fahrt="${i}" aria-pressed="${bk.fahrt===i}">${dot(v)} bis ${dot(r[i]||r[0]||'')}</button>`).join('')}</div>`;
@@ -659,22 +671,25 @@ function renderBook(first){
     <button type="button" data-kid="-1" aria-label="Ein Kind weniger" ${bk.kids<1?'disabled':''}>−</button><b class="n" aria-live="polite">${bk.kids}</b><button type="button" class="plus" data-kid="1" aria-label="Ein Kind mehr" ${bk.kids>=bk.maxk?'disabled':''}>+</button></div>`;
   if(bk.mode==='nicht')mid+=`<label class="lbl" for="bW" style="display:block">${e.pflicht?'Pflichttermin: Grund für die Absage':'Grund (freiwillig)'}</label><input class="inp" id="bW" style="margin-top:6px" value="${esc(bk.why)}" placeholder="z. B. Arbeit, Familie" maxlength="200">`;
   let label,note='',dis=false;bk.xwait=false;
-  if(bk.mode==='bus'){
-    if(wait){label='Auf die Warteliste';note=`${fr<1?'Der Bus ist voll.':'Es warten schon andere.'} Du kommst auf die Warteliste. Freie Plätze teilt der Verein zu, du bekommst dann eine E-Mail.`}
+  const booked=!!x?.s,same=booked&&bkKey(e)===bk.orig;
+  if(same){label='Nichts geändert';dis=true;note='Deine Anmeldung steht so, wie oben beschrieben. Ändere, was du anpassen möchtest, dann kannst du speichern.'}
+  else if(bk.mode==='bus'){
+    if(wait){label=x?.s==='warte'?'Änderung speichern':'Auf die Warteliste';note=`${fr<1?'Der Bus ist voll.':'Es warten schon andere.'} Du kommst auf die Warteliste. Freie Plätze teilt der Verein zu, du bekommst dann eine E-Mail.`}
     else if((need>fr||ow&&bk.kids>(x?.kids||0))&&onBus(x)&&bk.kids>x.kids&&1+x.kids<=fr){const n=bk.kids-x.kids;bk.xwait=true;label=`Buchung behalten, ${n===1?'Kind':n+' Kinder'} auf die Warteliste`;
       note=`${need>fr?`Es ${fr===1?'ist':'sind'} nur ${plural(fr,'Platz','Plätze')} frei.`:'Es warten schon andere auf einen Platz.'} Deine Buchung (${x.kids?'du und '+plural(x.kids,'Kind','Kinder'):'nur du'}) bleibt fest, ${n===1?'das weitere Kind wartet':'die weiteren Kinder warten'} auf einen freien Platz.`}
-    else if(need>fr){label=`${plural(need,'Platz','Plätze')} verbindlich buchen`;dis=true;note=`<span class="err">Es ${fr===1?'ist':'sind'} nur noch ${plural(fr,'Platz','Plätze')} frei. Bitte weniger Kinder angeben.</span>`}
+    else if(need>fr){label=booked?'Änderung speichern':`${plural(need,'Platz','Plätze')} verbindlich buchen`;dis=true;note=`<span class="err">Es ${fr===1?'ist':'sind'} nur noch ${plural(fr,'Platz','Plätze')} frei. Bitte weniger Kinder angeben.</span>`}
+    else if(onBus(x)){label='Änderung speichern';note=need!==1+(x.kids||0)?`Danach ${plural(need,'Platz','Plätze')} statt ${1+(x.kids||0)} gebucht`:'Deine Plätze bleiben gebucht.'}
     else{label=`${plural(need,'Platz','Plätze')} verbindlich buchen`;note=`Danach noch ${plural(fr-need,'Platz','Plätze')} frei`}
-  }else if(bk.mode==='ohne')label='Zusage speichern';else label='Absage speichern';
+  }else if(bk.mode==='ohne')label=booked?'Änderung speichern':'Zusage speichern';else label='Absage speichern';
   const headTxt=`${dateLong(e).toUpperCase()}${e.time?' · '+uhr(e.time).toUpperCase():''}`;
   const keepScroll=$('sheetBody').scrollTop;
   openSheet.keep=!first;
   openSheet(`<div class="shead"><div><div style="font-size:13px;color:var(--mute);font-weight:600">${headTxt}</div><h2 style="margin-top:2px">${esc(e.title)}</h2><div style="font-size:14px;color:var(--mute)">${esc(e.place)}</div></div><button class="x" data-close aria-label="Schließen">${I.x()}</button></div>
-  <div class="lbl">Wie kommst du?</div><div class="seg" style="margin-top:6px">${modes.map(([k,l])=>`<button data-mode="${k}" aria-pressed="${bk.mode===k}">${l}</button>`).join('')}</div>
+  ${booked?`<div class="curbook${x.s==='ab'?' no':x.s==='warte'?' wait':''}"><div class="eyebrow">Aktuell gebucht</div><div>${curBook(e,x)}</div></div><div class="lbl" style="margin-top:14px">Das kannst du ändern: Wie kommst du?</div>`:'<div class="lbl">Wie kommst du?</div>'}<div class="seg" style="margin-top:6px">${modes.map(([k,l])=>`<button data-mode="${k}" aria-pressed="${bk.mode===k}">${l}</button>`).join('')}</div>
   ${mid}
   <button class="btn big ${wait?'lime':''}" data-bksave="1" style="margin-top:16px" ${dis?'disabled':''}>${label}</button>
   ${note?`<div style="margin-top:8px;text-align:center;font-size:13px;color:var(--mute)">${note}</div>`:''}
-  ${x?`<div style="text-align:center"><button class="link" data-bkclear="1" style="color:var(--mute)">Antwort zurücknehmen</button></div>`:''}`,'Anmeldung');
+  ${x?`<div style="text-align:center"><button class="link" data-bkclear="1" style="color:var(--mute)">Antwort zurücknehmen</button></div>`:''}`,booked?'Anmeldung ändern':'Anmeldung');
   openSheet.keep=false;
   if(!first)$('sheetBody').scrollTop=keepScroll;
 }
